@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/src/Database.php';
 require_once dirname(__DIR__) . '/src/Auth.php';
 require_once dirname(__DIR__) . '/src/CardStore.php';
+require_once dirname(__DIR__) . '/src/Csrf.php';
 
 session_start();
 
@@ -15,6 +16,7 @@ $store = new CardStore($pdo);
 $currentUser = $auth->currentUser();
 $cardId = $_GET['id'] ?? null;
 $initialCard = is_string($cardId) && $cardId !== '' ? $store->find($cardId) : null;
+$csrfToken = Csrf::token();
 
 $initialJson = json_encode(
     $initialCard,
@@ -22,6 +24,10 @@ $initialJson = json_encode(
 );
 $userJson = json_encode(
     $currentUser,
+    JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR
+);
+$csrfJson = json_encode(
+    $csrfToken,
     JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR
 );
 ?>
@@ -566,6 +572,7 @@ $userJson = json_encode(
   <script>
     window.INITIAL_CARD = <?= $initialJson ?>;
     window.INITIAL_USER = <?= $userJson ?>;
+    window.CSRF_TOKEN = <?= $csrfJson ?>;
   </script>
   <script src="app.js"></script>
 </body>

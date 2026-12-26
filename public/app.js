@@ -41,9 +41,17 @@
   const expiryNoteEl = document.getElementById('expiry-note');
 
   let currentUser = window.INITIAL_USER && typeof window.INITIAL_USER === 'object' ? window.INITIAL_USER : null;
+  const csrfToken = typeof window.CSRF_TOKEN === 'string' ? window.CSRF_TOKEN : '';
   let allUserCards = [];
   let editingCardId = null;
   let currentCardRedeemed = false;
+
+  function csrfHeaders(extraHeaders = {}) {
+    return {
+      ...extraHeaders,
+      'X-CSRF-Token': csrfToken,
+    };
+  }
 
   const labels = {
     greeting: 'Grußkarte',
@@ -111,7 +119,7 @@
     try {
       const res = await fetch('auth.php', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: csrfHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ action, username, password }),
       });
       const data = await res.json();
@@ -136,7 +144,7 @@
     try {
       await fetch('auth.php', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: csrfHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ action: 'logout' }),
       });
     } finally {
@@ -314,7 +322,10 @@
           try {
             const res = await fetch(
               `api.php?id=${encodeURIComponent(item.id)}&toggle_redeemed=1`,
-              { method: 'PUT' }
+              {
+                method: 'PUT',
+                headers: csrfHeaders(),
+              }
             );
             const data = await res.json();
             if (!res.ok || !data.card) {
@@ -386,6 +397,7 @@
         try {
           const delRes = await fetch(`api.php?id=${encodeURIComponent(item.id)}`, {
             method: 'DELETE',
+            headers: csrfHeaders(),
           });
           const delData = await delRes.json();
           if (!delRes.ok || !delData.deleted) {
@@ -495,7 +507,7 @@
 
       const res = await fetch(endpoint, {
         method: isUpdate ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: csrfHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(payload),
       });
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/src/Database.php';
 require_once dirname(__DIR__) . '/src/Auth.php';
 require_once dirname(__DIR__) . '/src/CardStore.php';
+require_once dirname(__DIR__) . '/src/Csrf.php';
 
 session_start();
 header('Content-Type: application/json; charset=utf-8');
@@ -15,6 +16,12 @@ try {
     $store = new CardStore($pdo);
     $currentUser = $auth->currentUser();
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+    if (in_array($method, ['POST', 'PUT', 'DELETE'], true) && !Csrf::verifyRequest()) {
+        http_response_code(403);
+        echo json_encode(['error' => 'Ungültiges oder fehlendes CSRF-Token. Bitte Seite neu laden.']);
+        exit;
+    }
 
     if ($method === 'GET') {
         if (isset($_GET['mine'])) {
