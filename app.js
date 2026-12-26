@@ -30,6 +30,11 @@
   const filterOccasionEl = document.getElementById('filter-occasion');
   const filterRedeemedEl = document.getElementById('filter-redeemed');
   const recentListEl = document.getElementById('recent-list');
+  const adminPanelEl = document.getElementById('admin-panel');
+  const adminStatsEl = document.getElementById('admin-stats');
+  const adminStatusEl = document.getElementById('admin-status');
+  const adminUsersListEl = document.getElementById('admin-users-list');
+  const adminCardsListEl = document.getElementById('admin-cards-list');
 
   const stageEl = document.getElementById('stage');
   const badgeEl = document.getElementById('badge');
@@ -46,18 +51,6 @@
   let allUserCards = [];
   let editingCardId = null;
   let currentCardRedeemed = false;
-
-  function endpointUrl(route, params = {}) {
-    const url = new URL(window.location.href);
-    url.search = '';
-    url.searchParams.set('route', route);
-    for (const [key, value] of Object.entries(params)) {
-      if (value !== undefined && value !== null && value !== '') {
-        url.searchParams.set(key, String(value));
-      }
-    }
-    return url.toString();
-  }
 
   function csrfHeaders(extraHeaders = {}) {
     return {
@@ -130,7 +123,7 @@
     setAuthStatus('');
 
     try {
-      const res = await fetch(endpointUrl('auth'), {
+      const res = await fetch('ks_auth.php', {
         method: 'POST',
         headers: csrfHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ action, username, password }),
@@ -146,8 +139,9 @@
       renderAuthUi();
       setAuthStatus(currentUser ? `Willkommen, ${currentUser.username}!` : 'Ausgeloggt.');
       await loadMyCards();
+      await loadAdminDashboard();
     } catch {
-      setAuthStatus('Netzwerkfehler bei der Anmeldung.', true);
+      setAuthStatus('Netzwerkfehler bei ks_auth.php.', true);
     }
   }
 
@@ -155,7 +149,7 @@
   registerBtn.addEventListener('click', () => sendAuthAction('register'));
   logoutBtn.addEventListener('click', async () => {
     try {
-      await fetch(endpointUrl('auth'), {
+      await fetch('ks_auth.php', {
         method: 'POST',
         headers: csrfHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ action: 'logout' }),
@@ -169,6 +163,7 @@
       setAuthStatus('Du wurdest ausgeloggt.');
       renderFilteredCards();
       renderPreview();
+      await loadAdminDashboard();
     }
   });
 
@@ -348,7 +343,7 @@
         redeemBtn.addEventListener('click', async () => {
           try {
             const res = await fetch(
-              endpointUrl('api', { id: item.id, toggle_redeemed: 1 }),
+              `api.php?id=${encodeURIComponent(item.id)}&toggle_redeemed=1`,
               {
                 method: 'PUT',
                 headers: csrfHeaders(),
@@ -384,7 +379,7 @@
       editBtn.textContent = 'Bearbeiten';
       editBtn.addEventListener('click', async () => {
         try {
-          const res = await fetch(endpointUrl('api', { id: item.id }));
+          const res = await fetch(`api.php?id=${encodeURIComponent(item.id)}`);
           const data = await res.json();
           if (!res.ok || !data.card) {
             setStatus(data.error || 'Karte konnte nicht zum Bearbeiten geladen werden.', true);
@@ -412,7 +407,7 @@
       dupBtn.textContent = 'Duplizieren';
       dupBtn.addEventListener('click', async () => {
         try {
-          const res = await fetch(endpointUrl('api', { id: item.id }));
+          const res = await fetch(`api.php?id=${encodeURIComponent(item.id)}`);
           const data = await res.json();
           if (!res.ok || !data.card) {
             setStatus(data.error || 'Karte konnte nicht zum Duplizieren geladen werden.', true);
@@ -450,7 +445,7 @@
       delBtn.textContent = 'Löschen';
       delBtn.addEventListener('click', async () => {
         try {
-          const delRes = await fetch(endpointUrl('api', { id: item.id }), {
+          const delRes = await fetch(`api.php?id=${encodeURIComponent(item.id)}`, {
             method: 'DELETE',
             headers: csrfHeaders(),
           });
@@ -498,7 +493,7 @@
     }
 
     try {
-      const res = await fetch(endpointUrl('api', { mine: 1 }));
+      const res = await fetch('api.php?mine=1');
       const data = await res.json();
       if (!res.ok || !Array.isArray(data.cards)) {
         return;
@@ -508,6 +503,146 @@
       renderFilteredCards();
     } catch {
       // Ignorieren bei kurzem Netzwerkfehler
+    }
+  }
+
+  function setAdminStatus(text, isError = false) {
+    if (!adminStatusEl) return;
+    adminStatusEl.textContent = text;
+    adminStatusEl.classList.toggle('error', isError);
+  }
+
+  function isAdminUser() {
+    return Boolean(currentUser && currentUser.role === 'admin');
+  }
+
+  async function loadAdminDashboard() {
+    if (!adminPanelEl) return;
+    if (!isAdminUser()) {
+      adminPanelEl.hidden = true;
+      return;
+    }
+
+    adminPanelEl.hidden = false;
+    try {
+      const res = await fetch('admin.php');
+      const data = await res.json();
+      if (!res.ok) {
+        setAdminStatus(data.error || 'Admin-Daten konnten nicht geladen werden.', true);
+        return;
+      }
+
+      const st = data.stats || {};
+      if (adminStatsEl) {
+        adminStatsEl.textContent =
+          `Benutzer: ${st.users ?? 0} • Karten: ${st.cards ?? 0} • Eingelöste Gutscheine: ${st.redeemed_gifts ?? 0} • ` +
+          `Integrität: ${st.integrity ?? 'ok'} • FK-Fehler: ${st.fk_violations ?? 0}`;
+      }
+
+      if (adminUsersListEl) {
+        adminUsersListEl.textContent = '';
+        for (const u of (data.users || [])) {
+          const li = document.createElement('li');
+          li.className = 'recent-item';
+
+          const info = document.createElement('div');
+          const t = document.createElement('div');
+          t.className = 'recent-title';
+          t.textContent = `${u.username} (#${u.id})`;
+          const m = document.createElement('div');
+          m.className = 'recent-meta';
+          m.textContent = `Rolle: ${u.role} • Karten: ${u.card_count}`;
+          info.appendChild(t);
+          info.appendChild(m);
+
+          const actions = document.createElement('div');
+          actions.className = 'recent-actions';
+          const roleBtn = document.createElement('button');
+          roleBtn.type = 'button';
+          roleBtn.className = 'btn-secondary';
+          roleBtn.textContent = u.role === 'admin' ? 'Auf User setzen' : 'Zum Admin machen';
+          roleBtn.addEventListener('click', async () => {
+            const nextRole = u.role === 'admin' ? 'user' : 'admin';
+            const r = await fetch('admin.php', {
+              method: 'POST',
+              headers: csrfHeaders({ 'Content-Type': 'application/json' }),
+              body: JSON.stringify({ action: 'set_user_role', user_id: Number(u.id), role: nextRole }),
+            });
+            const d = await r.json();
+            if (!r.ok) {
+              setAdminStatus(d.error || 'Rollenwechsel fehlgeschlagen.', true);
+              return;
+            }
+            setAdminStatus(`Rolle für ${u.username} auf ${nextRole} gesetzt.`);
+            await loadAdminDashboard();
+          });
+
+          actions.appendChild(roleBtn);
+          li.appendChild(info);
+          li.appendChild(actions);
+          adminUsersListEl.appendChild(li);
+        }
+      }
+
+      if (adminCardsListEl) {
+        adminCardsListEl.textContent = '';
+        for (const c of (data.cards || [])) {
+          const li = document.createElement('li');
+          li.className = 'recent-item';
+
+          const info = document.createElement('div');
+          const t = document.createElement('div');
+          t.className = 'recent-title';
+          t.textContent = `Karte ${c.id} (${c.recipient || '–'})`;
+          const m = document.createElement('div');
+          m.className = 'recent-meta';
+          m.textContent = `Owner: ${c.username || c.user_id} • Anlass: ${c.occasion} • Eingelöst: ${Number(c.redeemed) === 1 ? 'Ja' : 'Nein'}`;
+          info.appendChild(t);
+          info.appendChild(m);
+
+          const actions = document.createElement('div');
+          actions.className = 'recent-actions';
+
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'btn-secondary';
+          editBtn.textContent = 'In Editor laden';
+          editBtn.addEventListener('click', () => {
+            applyCardToEditor(c, { asDuplicate: false });
+            setEditingCard(c.id);
+            setAdminStatus(`Karte ${c.id} in den Editor geladen – über „Änderungen speichern“ sicher in SQLite schreiben.`);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn-danger';
+          delBtn.textContent = 'Löschen';
+          delBtn.addEventListener('click', async () => {
+            const r = await fetch('admin.php', {
+              method: 'POST',
+              headers: csrfHeaders({ 'Content-Type': 'application/json' }),
+              body: JSON.stringify({ action: 'delete_card', id: c.id }),
+            });
+            const d = await r.json();
+            if (!r.ok) {
+              setAdminStatus(d.error || 'Löschen fehlgeschlagen.', true);
+              return;
+            }
+            setAdminStatus(`Karte ${c.id} aus SQLite gelöscht.`);
+            await loadAdminDashboard();
+            await loadMyCards();
+          });
+
+          actions.appendChild(editBtn);
+          actions.appendChild(delBtn);
+          li.appendChild(info);
+          li.appendChild(actions);
+          adminCardsListEl.appendChild(li);
+        }
+      }
+    } catch {
+      setAdminStatus('Netzwerkfehler im Admin-Dashboard.', true);
     }
   }
 
@@ -561,8 +696,8 @@
 
     try {
       const endpoint = isUpdate
-        ? endpointUrl('api', { id: editingCardId })
-        : endpointUrl('api');
+        ? `api.php?id=${encodeURIComponent(editingCardId)}`
+        : 'api.php';
 
       const res = await fetch(endpoint, {
         method: isUpdate ? 'PUT' : 'POST',
@@ -592,8 +727,9 @@
           : `Karte in Datenbank gespeichert (ID: ${card.id}).`
       );
       await loadMyCards();
+      await loadAdminDashboard();
     } catch {
-      setStatus('Netzwerkfehler beim Speichern.', true);
+      setStatus('Netzwerkfehler beim Verbinden mit api.php.', true);
     }
   });
 
@@ -699,4 +835,5 @@
   renderTemplates();
   renderPreview();
   loadMyCards();
+  loadAdminDashboard();
 })();

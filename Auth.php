@@ -9,7 +9,7 @@ final class Auth
     }
 
     /**
-     * @return array{id: int, username: string}
+     * @return array{id: int, username: string, role: string}
      */
     public function register(string $username, string $password): array
     {
@@ -28,6 +28,18 @@ final class Auth
             throw new \InvalidArgumentException('Dieser Benutzername ist bereits vergeben.');
         }
 
+        $configuredAdmin = trim((string) (getenv('ADMIN_USERNAME') ?: ''));
+        $adminCount = (int) ($this->pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn() ?: 0);
+
+        $role = 'user';
+        if ($configuredAdmin !== '') {
+            if (strcasecmp($cleanName, $configuredAdmin) === 0) {
+                $role = 'admin';
+            }
+        } elseif ($adminCount === 0) {
+            $role = 'admin';
+        }
+
         $hash = password_hash($password, PASSWORD_DEFAULT);
         if (!is_string($hash)) {
             throw new \RuntimeException('Passwort-Hashing fehlgeschlagen.');
@@ -35,27 +47,28 @@ final class Auth
 
         $now = (new \DateTimeImmutable())->format('Y-m-d H:i:s');
         $stmt = $this->pdo->prepare(
-            'INSERT INTO users (username, password_hash, created_at) VALUES (:username, :hash, :created_at)'
+            'INSERT INTO users (username, password_hash, role, created_at) VALUES (:username, :hash, :role, :created_at)'
         );
         $stmt->execute([
             ':username'   => $cleanName,
             ':hash'       => $hash,
+            ':role'       => $role,
             ':created_at' => $now,
         ]);
 
         $userId = (int) $this->pdo->lastInsertId();
-        $this->loginSession($userId, $cleanName);
+        $this->loginSession($userId, $cleanName, $role);
 
-        return ['id' => $userId, 'username' => $cleanName];
+        return ['id' => $userId, 'username' => $cleanName, 'role' => $role];
     }
 
     /**
-     * @return array{id: int, username: string}
+     * @return array{id: int, username: string, role: string}
      */
     public function login(string $username, string $password): array
     {
         $cleanName = trim($username);
-        $stmt = $this->pdo->prepare('SELECT id, username, password_hash FROM users WHERE username = :username LIMIT 1');
+        $stmt = $this->pdo->prepare('SELECT id, username, password_hash, role FROM users WHERE username = :username LIMIT 1');
         $stmt->execute([':username' => $cleanName]);
         $user = $stmt->fetch();
 
@@ -65,9 +78,10 @@ final class Auth
 
         $userId = (int) $user['id'];
         $name = (string) $user['username'];
-        $this->loginSession($userId, $name);
+        $role = ((string) ($user['role'] ?? 'user')) === 'admin' ? 'admin' : 'user';
+        $this->loginSession($userId, $name, $role);
 
-        return ['id' => $userId, 'username' => $name];
+        return ['id' => $userId, 'username' => $name, 'role' => $role];
     }
 
     public function logout(): void
@@ -79,7 +93,7 @@ final class Auth
     }
 
     /**
-     * @return array{id: int, username: string}|null
+     * @return array{id: int, username: string, role: string}|null
      */
     public function currentUser(): ?array
     {
@@ -90,15 +104,35 @@ final class Auth
             return null;
         }
 
-        return ['id' => $id, 'username' => $username];
+        $stmt = $this->pdo->prepare('SELECT id, username, role FROM users WHERE id = :id LIMIT 1');
+        $stmt->execute([':id' => $id]);
+        $row = $stmt->fetch();
+        if ($row === false) {
+            return null;
+        }
+
+        $role = ((string) ($row['role'] ?? 'user')) === 'admin' ? 'admin' : 'user';
+        $_SESSION['role'] = $role;
+
+        return [
+            'id'       => (int) $row['id'],
+            'username' => (string) $row['username'],
+            'role'     => $role,
+        ];
     }
 
-    private function loginSession(int $userId, string $username): void
+    public function isAdmin(?array $user): bool
+    {
+        return is_array($user) && (($user['role'] ?? '') === 'admin');
+    }
+
+    private function loginSession(int $userId, string $username, string $role): void
     {
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_regenerate_id(true);
         }
         $_SESSION['user_id'] = $userId;
         $_SESSION['username'] = $username;
+        $_SESSION['role'] = $role;
     }
 }

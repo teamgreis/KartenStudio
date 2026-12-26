@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-require_once dirname(__DIR__) . '/src/Database.php';
+require_once __DIR__ . '/Database.php';
 
 $isCli = PHP_SAPI === 'cli';
 
 if (!$isCli) {
     header('Content-Type: application/json; charset=utf-8');
 
-    $configuredKey = trim((string) (getenv('CLEANUP_KEY') ?: ''));
+    $configuredKey = trim(Database::envValue('CLEANUP_KEY', ''));
     $providedKey = trim((string) ($_GET['key'] ?? ($_SERVER['HTTP_X_CLEANUP_KEY'] ?? '')));
 
     if ($configuredKey === '' || $providedKey === '' || !hash_equals($configuredKey, $providedKey)) {
