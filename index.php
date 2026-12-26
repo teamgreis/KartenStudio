@@ -47,106 +47,79 @@ $csrfJson = json_encode(
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KartenStudio – Digitale Karten mit PHP &amp; SQLite</title>
+  <title>KartenStudio</title>
+  <link rel="stylesheet" href="hig.css" />
   <style>
-    :root {
-      --bg: #0f1219;
-      --panel: #171c28;
-      --panel-2: #1f2636;
-      --text: #f3f6fc;
-      --muted: #9aa5be;
-      --accent: #6c8cff;
-      --accent-hover: #5878f5;
-      --border: rgba(255, 255, 255, 0.1);
-      --radius: 16px;
-    }
-
-    * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: radial-gradient(circle at top left, #1c2438, var(--bg) 55%);
-      color: var(--text);
-      min-height: 100vh;
-    }
-
     .app {
-      max-width: 1200px;
+      max-width: 1240px;
       margin: 0 auto;
-      padding: 24px 18px 48px;
+      padding: 24px 20px 56px;
       display: grid;
-      grid-template-columns: 1fr 1.15fr;
+      grid-template-columns: minmax(340px, 1fr) minmax(380px, 1.15fr);
       gap: 24px;
       align-items: start;
     }
 
     .full-span { grid-column: 1 / -1; }
 
-    @media (max-width: 900px) {
+    @media (max-width: 940px) {
       .app { grid-template-columns: 1fr; }
       .full-span { grid-column: auto; }
     }
 
     .panel {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 20px;
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+      padding: 22px;
     }
 
-    .auth-bar {
+    .user-meta {
+      font-size: 0.86rem;
+      color: var(--text-secondary);
+    }
+
+    .nav-group {
       display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
       align-items: center;
-      gap: 14px;
-    }
-
-    .auth-actions {
-      display: flex;
-      flex-wrap: wrap;
       gap: 10px;
-      align-items: center;
+      flex-wrap: wrap;
     }
 
-    .link-btn {
-      display: inline-block;
-      padding: 9px 14px;
-      border-radius: 10px;
-      text-decoration: none;
-      font-weight: 600;
-      background: var(--accent);
-      color: #fff;
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.55rem;
+      letter-spacing: -0.02em;
     }
 
-    h1 { margin: 0 0 6px; font-size: 1.45rem; }
-    h2 { margin: 0 0 12px; font-size: 1.15rem; }
-    .sub { margin: 0 0 18px; color: var(--muted); font-size: 0.92rem; }
+    h2 {
+      margin: 0 0 14px;
+      font-size: 1.15rem;
+      letter-spacing: -0.015em;
+    }
+
+    .sub {
+      margin: 0 0 20px;
+      color: var(--text-secondary);
+      font-size: 0.92rem;
+      line-height: 1.45;
+    }
 
     .field { margin-bottom: 14px; }
-    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
 
-    input[type="text"],
-    input[type="search"],
-    input[type="date"],
-    select,
-    textarea {
-      width: 100%;
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: 10px;
-      padding: 10px 12px;
-      font: inherit;
+    label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--text-secondary);
+      margin-bottom: 6px;
     }
 
-    textarea { min-height: 105px; resize: vertical; }
+    .hig-textarea { min-height: 108px; resize: vertical; }
 
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-    @media (max-width: 720px) { .row, .row-3 { grid-template-columns: 1fr; } }
+
+    @media (max-width: 720px) {
+      .row, .row-3 { grid-template-columns: 1fr; }
+    }
 
     .check-inline {
       display: inline-flex;
@@ -157,86 +130,74 @@ $csrfJson = json_encode(
       cursor: pointer;
     }
 
-    .template-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+    .template-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
 
     .template-btn {
-      background: var(--panel-2);
-      color: var(--muted);
-      border: 1px solid var(--border);
-      padding: 6px 10px;
-      border-radius: 8px;
+      padding: 6px 11px;
       font-size: 0.8rem;
-      font-weight: 500;
+      border-radius: 999px;
     }
 
-    .template-btn:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.25); }
-
-    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
-
-    button {
-      border: 0;
-      border-radius: 10px;
-      padding: 10px 16px;
-      font: inherit;
-      font-weight: 600;
-      cursor: pointer;
-      transition: transform 0.12s ease, background 0.15s ease;
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 18px;
     }
 
-    button:active { transform: scale(0.98); }
-
-    .btn-primary { background: var(--accent); color: #fff; }
-    .btn-primary:hover { background: var(--accent-hover); }
-
-    .btn-secondary {
-      background: var(--panel-2);
-      color: var(--text);
-      border: 1px solid var(--border);
+    .status {
+      margin-top: 12px;
+      font-size: 0.88rem;
+      min-height: 20px;
+      color: var(--success);
     }
 
-    .btn-danger {
-      background: rgba(255, 107, 107, 0.16);
-      color: #ff9e9e;
-      border: 1px solid rgba(255, 107, 107, 0.35);
-      padding: 6px 10px;
-      font-size: 0.82rem;
+    .status.error { color: var(--danger); }
+
+    .share-box {
+      margin-top: 12px;
+      display: none;
+      gap: 8px;
+      align-items: center;
     }
 
-    .status { margin-top: 12px; font-size: 0.88rem; min-height: 20px; color: #9cd6b0; }
-    .status.error { color: #ff8a8a; }
-
-    .share-box { margin-top: 12px; display: none; gap: 8px; align-items: center; }
     .share-box.visible { display: flex; }
 
     .stage {
       position: relative;
       overflow: hidden;
-      border-radius: 20px;
-      padding: 28px;
-      min-height: 360px;
+      border-radius: var(--radius-xl);
+      padding: 30px;
+      min-height: 380px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      background: linear-gradient(135deg, #253b6e, #1a243d);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: linear-gradient(135deg, #1f3a6d, #161f36);
+      box-shadow: var(--shadow-lg);
       transition: background 0.3s ease, border-color 0.25s ease;
     }
 
-    .stage[data-theme="greeting"]  { background: linear-gradient(135deg, #253b6e, #1a243d); }
-    .stage[data-theme="christmas"] { background: linear-gradient(135deg, #1b4d3e, #5e1924); }
-    .stage[data-theme="birthday"]  { background: linear-gradient(135deg, #57276b, #243b7a); }
-    .stage[data-theme="gift"]      { background: linear-gradient(135deg, #593b14, #262247); }
-    .stage[data-theme="ocean"]     { background: linear-gradient(135deg, #164e63, #1e3a8a); }
-    .stage[data-theme="sunset"]    { background: linear-gradient(135deg, #9a3412, #831843); }
-    .stage[data-theme="forest"]    { background: linear-gradient(135deg, #14532d, #1e293b); }
-    .stage[data-theme="berry"]     { background: linear-gradient(135deg, #6b21a8, #1e1b4b); }
+    .stage[data-theme="greeting"]  { background: linear-gradient(135deg, #1f3a6d, #161f36); }
+    .stage[data-theme="christmas"] { background: linear-gradient(135deg, #164b3b, #5a1824); }
+    .stage[data-theme="birthday"]  { background: linear-gradient(135deg, #522468, #1e3773); }
+    .stage[data-theme="gift"]      { background: linear-gradient(135deg, #543712, #231f44); }
+    .stage[data-theme="ocean"]     { background: linear-gradient(135deg, #124b63, #1a3582); }
+    .stage[data-theme="sunset"]    { background: linear-gradient(135deg, #913111, #7c1740); }
+    .stage[data-theme="forest"]    { background: linear-gradient(135deg, #124e2a, #192436); }
+    .stage[data-theme="berry"]     { background: linear-gradient(135deg, #641ea1, #191642); }
 
-    .stage[data-font="serif"]   { font-family: Georgia, "Times New Roman", serif; }
-    .stage[data-font="mono"]    { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-    .stage[data-font="rounded"] { font-family: "Trebuchet MS", "Segoe UI", rounded, sans-serif; }
+    .stage[data-font="serif"]   { font-family: "New York", Georgia, "Times New Roman", serif; }
+    .stage[data-font="mono"]    { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+    .stage[data-font="rounded"] { font-family: var(--font-system); letter-spacing: -0.01em; }
 
-    .stage[data-frame="bold"]   { border-width: 3px; border-color: rgba(255, 255, 255, 0.42); }
-    .stage[data-frame="glass"]  { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), 0 20px 50px rgba(0, 0, 0, 0.45); }
+    .stage[data-frame="bold"]   { border-width: 2.5px; border-color: rgba(255, 255, 255, 0.42); }
+    .stage[data-frame="glass"]  { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), var(--shadow-lg); }
     .stage[data-frame="dashed"] { border-style: dashed; border-width: 2px; border-color: rgba(255, 255, 255, 0.45); }
 
     #particles {
@@ -251,26 +212,29 @@ $csrfJson = json_encode(
 
     .badge {
       display: inline-block;
-      font-size: 0.78rem;
+      font-size: 0.74rem;
+      font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.08em;
-      padding: 5px 10px;
+      padding: 5px 11px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.14);
-      margin-bottom: 14px;
+      background: rgba(255, 255, 255, 0.15);
+      backdrop-filter: blur(10px);
+      margin-bottom: 16px;
     }
 
     .recipient {
-      font-size: 1.5rem;
+      font-size: 1.6rem;
       font-weight: 700;
+      letter-spacing: -0.02em;
       margin: 0 0 12px;
       white-space: pre-wrap;
       overflow-wrap: anywhere;
     }
 
     .message {
-      font-size: 1.02rem;
-      line-height: 1.55;
+      font-size: 1.04rem;
+      line-height: 1.58;
       margin: 0 0 18px;
       white-space: pre-wrap;
       overflow-wrap: anywhere;
@@ -280,12 +244,12 @@ $csrfJson = json_encode(
       position: relative;
       display: inline-flex;
       align-items: center;
-      min-width: 190px;
-      min-height: 40px;
+      min-width: 196px;
+      min-height: 42px;
       border-radius: 12px;
       overflow: hidden;
       border: 1px dashed rgba(255, 255, 255, 0.45);
-      background: rgba(0, 0, 0, 0.28);
+      background: rgba(0, 0, 0, 0.3);
       padding: 8px 14px;
       font-weight: 700;
       letter-spacing: 0.05em;
@@ -296,8 +260,8 @@ $csrfJson = json_encode(
     .gift-cover {
       position: absolute;
       inset: 0;
-      background: #cfd6e8;
-      color: #151924;
+      background: rgba(235, 240, 252, 0.94);
+      color: #111520;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -306,7 +270,7 @@ $csrfJson = json_encode(
       font-weight: 700;
       cursor: pointer;
       user-select: none;
-      transition: opacity 0.25s ease;
+      transition: opacity 0.22s ease;
     }
 
     .gift-cover.revealed {
@@ -317,11 +281,11 @@ $csrfJson = json_encode(
     .expiry-note {
       margin-top: 12px;
       font-size: 0.85rem;
-      color: rgba(255, 255, 255, 0.85);
+      color: rgba(255, 255, 255, 0.86);
     }
 
     .expiry-note[hidden] { display: none; }
-    .expiry-note.expired { color: #ffb3b3; font-weight: 600; }
+    .expiry-note.expired { color: #ff9c97; font-weight: 600; }
 
     .sender {
       position: relative;
@@ -329,7 +293,7 @@ $csrfJson = json_encode(
       text-align: right;
       font-style: italic;
       color: rgba(255, 255, 255, 0.88);
-      margin-top: 20px;
+      margin-top: 22px;
       white-space: pre-wrap;
       overflow-wrap: anywhere;
     }
@@ -338,7 +302,7 @@ $csrfJson = json_encode(
       display: grid;
       grid-template-columns: 1.6fr 1fr 1fr auto;
       gap: 12px;
-      margin-bottom: 14px;
+      margin-bottom: 16px;
       align-items: center;
     }
 
@@ -349,53 +313,54 @@ $csrfJson = json_encode(
       margin: 0;
       padding: 0;
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
       gap: 12px;
     }
 
     .recent-item {
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 12px;
+      background: var(--surface-subtle);
+      border: 1px solid var(--hairline);
+      border-radius: var(--radius-md);
+      padding: 14px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 10px;
+      gap: 12px;
     }
 
-    .recent-title { font-weight: 700; margin-bottom: 4px; overflow-wrap: anywhere; }
-    .recent-meta { font-size: 0.8rem; color: var(--muted); }
+    .recent-title { font-weight: 600; margin-bottom: 4px; overflow-wrap: anywhere; }
+    .recent-meta { font-size: 0.8rem; color: var(--text-secondary); line-height: 1.4; }
     .recent-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
   </style>
 </head>
 <body>
-  <main class="app">
-    <section id="auth-panel" class="panel full-span">
-      <div class="auth-bar">
-        <div>
-          <h2 style="margin:0 0 4px;">Benutzerkonto</h2>
-          <div id="auth-state" class="recent-meta"></div>
-        </div>
-
-        <div class="auth-actions">
-          <?php if ($isAdmin): ?>
-            <a href="admin_dashboard.php" class="link-btn">Eigenes Admin-Dashboard</a>
-          <?php endif; ?>
-          <button type="button" id="logout-btn" class="btn-secondary">Logout</button>
-        </div>
+  <header class="hig-bar">
+    <div class="hig-bar-inner">
+      <div class="hig-brand">
+        <span class="hig-brand-dot" aria-hidden="true"></span>
+        <span>KartenStudio</span>
       </div>
-      <div id="auth-status" class="status" role="status"></div>
-    </section>
 
-    <section id="editor-panel" class="panel">
-      <h1>KartenStudio</h1>
-      <p class="sub">SQLite-Datenbank wird automatisch und sicher initialisiert.</p>
+      <div id="auth-state" class="user-meta"></div>
+
+      <div class="nav-group">
+        <?php if ($isAdmin): ?>
+          <a href="admin_dashboard.php" class="hig-btn hig-btn-primary">Admin-Dashboard</a>
+        <?php endif; ?>
+        <button type="button" id="logout-btn" class="hig-btn hig-btn-secondary">Abmelden</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="app">
+    <section id="editor-panel" class="hig-surface panel">
+      <h1>Karte gestalten</h1>
+      <p class="sub">Änderungen erscheinen sofort in der Vorschau und werden sicher in SQLite gespeichert.</p>
 
       <form id="card-form">
         <div class="field">
           <label for="occasion">Anlass</label>
-          <select id="occasion" name="occasion">
+          <select id="occasion" name="occasion" class="hig-select">
             <option value="greeting">Grußkarte</option>
             <option value="christmas">Weihnachtskarte</option>
             <option value="birthday">Geburtstagskarte</option>
@@ -406,35 +371,35 @@ $csrfJson = json_encode(
         <div class="row">
           <div class="field">
             <label for="recipient">Für (Empfänger)</label>
-            <input id="recipient" name="recipient" type="text" maxlength="80" placeholder="z. B. Mia" required />
+            <input id="recipient" name="recipient" type="text" maxlength="80" class="hig-input" placeholder="z. B. Mia" required />
           </div>
           <div class="field">
             <label for="sender">Von (Absender)</label>
-            <input id="sender" name="sender" type="text" maxlength="80" placeholder="z. B. Jonas" />
+            <input id="sender" name="sender" type="text" maxlength="80" class="hig-input" placeholder="z. B. Jonas" />
           </div>
         </div>
 
         <div class="field">
           <label for="message">Nachricht</label>
-          <textarea id="message" name="message" maxlength="600" placeholder="Schreibe deine persönliche Nachricht..." required></textarea>
+          <textarea id="message" name="message" maxlength="600" class="hig-textarea" placeholder="Schreibe deine persönliche Nachricht..." required></textarea>
           <div id="template-bar" class="template-bar" aria-label="Text-Vorlagen"></div>
         </div>
 
         <div class="row">
           <div class="field">
-            <label for="gift_code">Optionaler Gutschein- / Geschenkcode</label>
-            <input id="gift_code" name="gift_code" type="text" maxlength="40" placeholder="z. B. FREIER-EINTRITT-2026" />
+            <label for="gift_code">Gutschein- / Geschenkcode (optional)</label>
+            <input id="gift_code" name="gift_code" type="text" maxlength="40" class="hig-input" placeholder="z. B. FREIER-EINTRITT-2026" />
           </div>
           <div class="field">
             <label for="expires_at">Ablaufdatum (optional)</label>
-            <input id="expires_at" name="expires_at" type="date" />
+            <input id="expires_at" name="expires_at" type="date" class="hig-input" />
           </div>
         </div>
 
         <div class="row-3">
           <div class="field">
-            <label for="theme">Farb-Preset</label>
-            <select id="theme" name="theme">
+            <label for="theme">Farbwelt</label>
+            <select id="theme" name="theme" class="hig-select">
               <option value="auto">Passend zum Anlass</option>
               <option value="ocean">Ozeanblau</option>
               <option value="sunset">Sonnenuntergang</option>
@@ -444,21 +409,21 @@ $csrfJson = json_encode(
           </div>
 
           <div class="field">
-            <label for="font_style">Schriftstil</label>
-            <select id="font_style" name="font_style">
-              <option value="sans">Modern (Sans)</option>
-              <option value="serif">Klassisch (Serif)</option>
-              <option value="mono">Schreibmaschine (Mono)</option>
+            <label for="font_style">Typografie</label>
+            <select id="font_style" name="font_style" class="hig-select">
+              <option value="sans">System (Sans)</option>
+              <option value="serif">Editorial (Serif)</option>
+              <option value="mono">Code (Mono)</option>
               <option value="rounded">Weich (Rounded)</option>
             </select>
           </div>
 
           <div class="field">
-            <label for="frame_style">Rahmen &amp; Effekt</label>
-            <select id="frame_style" name="frame_style">
+            <label for="frame_style">Rahmenstil</label>
+            <select id="frame_style" name="frame_style" class="hig-select">
               <option value="soft">Dezent</option>
               <option value="bold">Kräftig</option>
-              <option value="glass">Glanz</option>
+              <option value="glass">Glasrand</option>
               <option value="dashed">Gestrichelt</option>
             </select>
           </div>
@@ -466,12 +431,12 @@ $csrfJson = json_encode(
 
         <div class="row">
           <div class="field">
-            <label for="badge_text">Eigener Badge-Text (optional)</label>
-            <input id="badge_text" name="badge_text" type="text" maxlength="36" placeholder="z. B. VIP-Gruesse" />
+            <label for="badge_text">Badge-Beschriftung (optional)</label>
+            <input id="badge_text" name="badge_text" type="text" maxlength="36" class="hig-input" placeholder="z. B. Für dich" />
           </div>
           <div class="field">
-            <label for="effect_style">Partikel-Effekt</label>
-            <select id="effect_style" name="effect_style">
+            <label for="effect_style">Bühneneffekt</label>
+            <select id="effect_style" name="effect_style" class="hig-select">
               <option value="particles">Partikel</option>
               <option value="stars">Sterne</option>
               <option value="none">Ohne Effekt</option>
@@ -487,29 +452,30 @@ $csrfJson = json_encode(
         </div>
 
         <div class="actions">
-          <button type="submit" class="btn-primary">In Datenbank speichern</button>
-          <button type="button" id="new-card-btn" class="btn-secondary">Neue Karte</button>
-          <button type="button" id="duplicate-btn" class="btn-secondary">Als Kopie speichern</button>
-          <button type="button" id="print-btn" class="btn-secondary">Drucken / PDF</button>
+          <button type="submit" class="hig-btn hig-btn-primary">In Datenbank speichern</button>
+          <button type="button" id="new-card-btn" class="hig-btn hig-btn-secondary">Neue Karte</button>
+          <button type="button" id="duplicate-btn" class="hig-btn hig-btn-secondary">Als Kopie speichern</button>
+          <button type="button" id="print-btn" class="hig-btn hig-btn-secondary">Drucken / PDF</button>
         </div>
 
         <div id="status" class="status" role="status"></div>
 
         <div id="share-box" class="share-box">
-          <input id="share-url" type="text" readonly aria-label="Teilbarer Link" />
-          <button type="button" id="copy-btn" class="btn-secondary">Kopieren</button>
+          <input id="share-url" type="text" readonly class="hig-input" aria-label="Teilbarer Link" />
+          <button type="button" id="copy-btn" class="hig-btn hig-btn-secondary">Kopieren</button>
         </div>
       </form>
     </section>
 
-    <section id="preview-panel" class="panel">
+    <section id="preview-panel" class="hig-surface panel">
+      <h2>Live-Vorschau</h2>
       <div id="stage" class="stage" data-occasion="greeting" data-theme="greeting" data-font="sans" data-frame="soft">
         <canvas id="particles"></canvas>
 
         <div class="card-content">
           <div id="badge" class="badge">Grußkarte</div>
           <h2 id="preview-recipient" class="recipient">Für dich</h2>
-          <p id="preview-message" class="message">Eine kleine digitale Karte, die direkt in deiner SQLite-Datenbank gespeichert wird.</p>
+          <p id="preview-message" class="message">Eine persönliche digitale Karte, direkt gespeichert in deiner SQLite-Datenbank.</p>
 
           <div id="gift-wrap" class="gift-wrap" hidden>
             <span id="preview-gift"></span>
@@ -523,23 +489,23 @@ $csrfJson = json_encode(
       </div>
     </section>
 
-    <section id="recent-panel" class="panel full-span">
+    <section id="recent-panel" class="hig-surface panel full-span">
       <h2>Gespeicherte Karten</h2>
       <div class="filter-row">
-        <input id="filter-query" type="search" placeholder="Suche nach Empfänger, Absender, Code oder ID..." aria-label="Karten durchsuchen" />
-        <select id="filter-occasion" aria-label="Nach Anlass filtern">
+        <input id="filter-query" type="search" class="hig-input" placeholder="Suche nach Empfänger, Absender, Code oder ID..." aria-label="Karten durchsuchen" />
+        <select id="filter-occasion" class="hig-select" aria-label="Nach Anlass filtern">
           <option value="all">Alle Anlässe</option>
           <option value="greeting">Grußkarte</option>
           <option value="christmas">Weihnachtskarte</option>
           <option value="birthday">Geburtstagskarte</option>
           <option value="gift">Geschenk- / Gutscheinkarte</option>
         </select>
-        <select id="filter-redeemed" aria-label="Nach Gutschein-Status filtern">
+        <select id="filter-redeemed" class="hig-select" aria-label="Nach Gutschein-Status filtern">
           <option value="all">Alle Gutschein-Status</option>
           <option value="open">Offene Gutscheine</option>
           <option value="redeemed">Eingelöste Gutscheine</option>
         </select>
-        <button type="button" id="export-json-btn" class="btn-secondary">JSON-Export</button>
+        <button type="button" id="export-json-btn" class="hig-btn hig-btn-secondary">JSON-Export</button>
       </div>
       <ul id="recent-list" class="recent-list"></ul>
     </section>

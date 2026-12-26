@@ -1,6 +1,5 @@
 (() => {
   const authStateEl = document.getElementById('auth-state');
-  const authStatusEl = document.getElementById('auth-status');
   const logoutBtn = document.getElementById('logout-btn');
 
   const form = document.getElementById('card-form');
@@ -94,11 +93,6 @@
     statusEl.classList.toggle('error', isError);
   }
 
-  function setAuthStatus(text, isError = false) {
-    authStatusEl.textContent = text;
-    authStatusEl.classList.toggle('error', isError);
-  }
-
   function syncSubmitButtonLabel() {
     if (!submitBtn) return;
     submitBtn.textContent = editingCardId ? 'Änderungen speichern' : 'In Datenbank speichern';
@@ -114,9 +108,9 @@
       authStateEl.textContent = 'Nicht eingeloggt';
       return;
     }
-    const roleLabel = currentUser.role === 'admin' ? 'Admin (Vollzugriff)' : 'Benutzer';
+    const roleLabel = currentUser.role === 'admin' ? 'Admin' : 'Benutzer';
     const emailPart = currentUser.email ? ` • ${currentUser.email}` : '';
-    authStateEl.textContent = `Eingeloggt als ${currentUser.username} (${roleLabel}${emailPart})`;
+    authStateEl.textContent = `${currentUser.username} (${roleLabel}${emailPart})`;
   }
 
   logoutBtn.addEventListener('click', async () => {
@@ -149,7 +143,7 @@
     for (const tpl of items) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'template-btn';
+      btn.className = 'hig-btn hig-btn-secondary template-btn';
       btn.textContent = `Vorlage: ${tpl.title}`;
       btn.addEventListener('click', () => {
         messageEl.value = tpl.text;
@@ -292,7 +286,9 @@
 
       const editBtn = document.createElement('button');
       editBtn.type = 'button';
-      editBtn.className = 'btn-secondary';
+      editBtn.className = 'hig-btn hig-btn-secondary';
+      editBtn.style.padding = '6px 10px';
+      editBtn.style.fontSize = '0.82rem';
       editBtn.textContent = 'Bearbeiten';
       editBtn.addEventListener('click', async () => {
         const res = await fetch(`api.php?id=${encodeURIComponent(item.id)}`);
@@ -310,7 +306,9 @@
       if (item.gift_code) {
         const redeemBtn = document.createElement('button');
         redeemBtn.type = 'button';
-        redeemBtn.className = 'btn-secondary';
+        redeemBtn.className = 'hig-btn hig-btn-secondary';
+        redeemBtn.style.padding = '6px 10px';
+        redeemBtn.style.fontSize = '0.82rem';
         redeemBtn.textContent = isRedeemed ? 'Als offen markieren' : 'Einlösen';
         redeemBtn.addEventListener('click', async () => {
           const r = await fetch(`api.php?id=${encodeURIComponent(item.id)}`, {
@@ -335,7 +333,9 @@
 
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
-      delBtn.className = 'btn-danger';
+      delBtn.className = 'hig-btn hig-btn-danger';
+      delBtn.style.padding = '6px 10px';
+      delBtn.style.fontSize = '0.82rem';
       delBtn.textContent = 'Löschen';
       delBtn.addEventListener('click', async () => {
         const delRes = await fetch(`api.php?id=${encodeURIComponent(item.id)}`, {
