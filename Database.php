@@ -71,6 +71,7 @@ final class Database
             'CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 username TEXT NOT NULL UNIQUE,
+                email TEXT NOT NULL UNIQUE COLLATE NOCASE,
                 password_hash TEXT NOT NULL,
                 role TEXT NOT NULL DEFAULT \'user\',
                 created_at TEXT NOT NULL
@@ -83,6 +84,11 @@ final class Database
                 user_id INTEGER NOT NULL,
                 occasion TEXT NOT NULL,
                 theme TEXT NOT NULL DEFAULT \'auto\',
+                font_style TEXT NOT NULL DEFAULT \'sans\',
+                frame_style TEXT NOT NULL DEFAULT \'soft\',
+                effect_style TEXT NOT NULL DEFAULT \'particles\',
+                badge_text TEXT NOT NULL DEFAULT \'\',
+                is_favorite INTEGER NOT NULL DEFAULT 0,
                 recipient TEXT NOT NULL,
                 sender TEXT NOT NULL,
                 message TEXT NOT NULL,
@@ -95,16 +101,27 @@ final class Database
             )'
         );
 
-        $cols = $pdo->query('PRAGMA table_info(users)')->fetchAll();
-        $hasRole = false;
-        foreach ($cols as $col) {
-            if (($col['name'] ?? '') === 'role') {
-                $hasRole = true;
-                break;
-            }
-        }
-        if (!$hasRole) {
+        $userCols = array_column($pdo->query('PRAGMA table_info(users)')->fetchAll(), 'name');
+        if (!in_array('role', $userCols, true)) {
             $pdo->exec('ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT \'user\'');
+        }
+        if (!in_array('email', $userCols, true)) {
+            $pdo->exec('ALTER TABLE users ADD COLUMN email TEXT');
+        }
+        $pdo->exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_nocase ON users(email COLLATE NOCASE) WHERE email IS NOT NULL AND email != \'\'');
+
+        $cardCols = array_column($pdo->query('PRAGMA table_info(cards)')->fetchAll(), 'name');
+        $extraCardCols = [
+            'font_style'   => "TEXT NOT NULL DEFAULT 'sans'",
+            'frame_style'  => "TEXT NOT NULL DEFAULT 'soft'",
+            'effect_style' => "TEXT NOT NULL DEFAULT 'particles'",
+            'badge_text'   => "TEXT NOT NULL DEFAULT ''",
+            'is_favorite'  => "INTEGER NOT NULL DEFAULT 0",
+        ];
+        foreach ($extraCardCols as $colName => $colDef) {
+            if (!in_array($colName, $cardCols, true)) {
+                $pdo->exec("ALTER TABLE cards ADD COLUMN {$colName} {$colDef}");
+            }
         }
     }
 }
