@@ -50,6 +50,21 @@ final class Database
         return __DIR__ . '/data/kartenstudio.sqlite';
     }
 
+    public static function lockFilePath(): string
+    {
+        return dirname(self::resolveDbPath()) . '/installed.lock';
+    }
+
+    public static function isSetupRequired(\PDO $pdo): bool
+    {
+        if (is_file(self::lockFilePath())) {
+            return false;
+        }
+
+        $adminCount = (int) ($pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn() ?: 0);
+        return $adminCount === 0;
+    }
+
     public static function ensureSchema(\PDO $pdo): void
     {
         $pdo->exec(

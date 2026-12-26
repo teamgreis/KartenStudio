@@ -11,16 +11,55 @@ final class Auth
     /**
      * @return array{id: int, username: string, role: string}
      */
-    public function register(string $username, string $password): array
+    public function createInitialAdmin(string $username, string $password): array
     {
-        $cleanName = trim($username);
-        if (!preg_match('/^[A-Za-z0-9_-]{3,32}$/', $cleanName)) {
-            throw new \InvalidArgumentException('Benutzername: 3–32 Zeichen (Buchstaben, Zahlen, _, -).');
+        if (!Database::isSetupRequired($this->pdo)) {
+            throw new \RuntimeException('Die Ersteinrichtung ist bereits abgeschlossen.');
         }
 
-        if (strlen($password) < 8 || strlen($password) > 128) {
-            throw new \InvalidArgumentException('Passwort muss 8 bis 128 Zeichen lang sein.');
+        $cleanName = $this->validateUsername($username);
+        $this->validatePassword($password);
+
+        $this->pdo->beginTransaction();
+        try {
+            $adminCount = (int) ($this->pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn() ?: 0);
+            if ($adminCount > 0) {
+                throw new \RuntimeException('Es existiert bereits ein Administrator.');
+            }
+
+            $hash = $this->hashPassword($password);
+            $now = (new \DateTimeImmutable())->format('Y-m-d H:i:s');
+
+            $stmt = $this->pdo->prepare(
+                'INSERT INTO users (username, password_hash, role, created_at) VALUES (:username, :hash, \'admin\', :created_at)'
+            );
+            $stmt->execute([
+                ':username'   => $cleanName,
+                ':hash'       => $hash,
+                ':created_at' => $now,
+            ]);
+
+            $userId = (int) $this->pdo->lastInsertId();
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $e;
         }
+
+        $this->loginSession($userId, $cleanName, 'admin');
+
+        return ['id' => $userId, 'username' => $cleanName, 'role' => 'admin'];
+    }
+
+    /**
+     * @return array{id: int, username: string, role: string}
+     */
+    public function register(string $username, string $password): array
+    {
+        $cleanName = $this->validateUsername($username);
+        $this->validatePassword($password);
 
         $check = $this->pdo->prepare('SELECT id FROM users WHERE username = :username LIMIT 1');
         $check->execute([':username' => $cleanName]);
@@ -32,19 +71,13 @@ final class Auth
         $adminCount = (int) ($this->pdo->query("SELECT COUNT(*) FROM users WHERE role = 'admin'")->fetchColumn() ?: 0);
 
         $role = 'user';
-        if ($configuredAdmin !== '') {
-            if (strcasecmp($cleanName, $configuredAdmin) === 0) {
-                $role = 'admin';
-            }
-        } elseif ($adminCount === 0) {
+        if ($configuredAdmin !== '' && strcasecmp($cleanName, $configuredAdmin) === 0) {
+            $role = 'admin';
+        } elseif ($adminCount === 0 && !is_file(Database::lockFilePath())) {
             $role = 'admin';
         }
 
-        $hash = password_hash($password, PASSWORD_DEFAULT);
-        if (!is_string($hash)) {
-            throw new \RuntimeException('Passwort-Hashing fehlgeschlagen.');
-        }
-
+        $hash = $this->hashPassword($password);
         $now = (new \DateTimeImmutable())->format('Y-m-d H:i:s');
         $stmt = $this->pdo->prepare(
             'INSERT INTO users (username, password_hash, role, created_at) VALUES (:username, :hash, :role, :created_at)'
@@ -124,6 +157,31 @@ final class Auth
     public function isAdmin(?array $user): bool
     {
         return is_array($user) && (($user['role'] ?? '') === 'admin');
+    }
+
+    private function validateUsername(string $username): string
+    {
+        $cleanName = trim($username);
+        if (!preg_match('/^[A-Za-z0-9_-]{3,32}$/', $cleanName)) {
+            throw new \InvalidArgumentException('Benutzername: 3–32 Zeichen (Buchstaben, Zahlen, _, -).');
+        }
+        return $cleanName;
+    }
+
+    private function validatePassword(string $password): void
+    {
+        if (strlen($password) < 8 || strlen($password) > 128) {
+            throw new \InvalidArgumentException('Passwort muss 8 bis 128 Zeichen lang sein.');
+        }
+    }
+
+    private function hashPassword(string $password): string
+    {
+        $hash = password_hash($password, PASSWORD_DEFAULT);
+        if (!is_string($hash)) {
+            throw new \RuntimeException('Passwort-Hashing fehlgeschlagen.');
+        }
+        return $hash;
     }
 
     private function loginSession(int $userId, string $username, string $role): void

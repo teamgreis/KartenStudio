@@ -34,7 +34,7 @@ final class Csrf
             return false;
         }
 
-        $provided = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
+        $provided = $_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['csrf_token'] ?? '');
         if (!is_string($provided) || $provided === '') {
             return false;
         }

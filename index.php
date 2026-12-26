@@ -10,6 +10,11 @@ require_once __DIR__ . '/Csrf.php';
 session_start();
 
 $pdo = Database::connect();
+if (Database::isSetupRequired($pdo)) {
+    header('Location: setup.php');
+    exit;
+}
+
 $auth = new Auth($pdo);
 $store = new CardStore($pdo);
 
@@ -70,9 +75,7 @@ $csrfJson = json_encode(
       align-items: start;
     }
 
-    .full-span {
-      grid-column: 1 / -1;
-    }
+    .full-span { grid-column: 1 / -1; }
 
     @media (max-width: 900px) {
       .app { grid-template-columns: 1fr; }
@@ -102,37 +105,19 @@ $csrfJson = json_encode(
       align-items: center;
     }
 
+    .auth-forms[hidden] { display: none; }
+
     .auth-forms input {
       width: auto;
       min-width: 150px;
     }
 
-    h1 {
-      margin: 0 0 6px;
-      font-size: 1.45rem;
-    }
+    h1 { margin: 0 0 6px; font-size: 1.45rem; }
+    h2 { margin: 0 0 12px; font-size: 1.15rem; }
+    .sub { margin: 0 0 18px; color: var(--muted); font-size: 0.92rem; }
 
-    h2 {
-      margin: 0 0 12px;
-      font-size: 1.15rem;
-    }
-
-    .sub {
-      margin: 0 0 18px;
-      color: var(--muted);
-      font-size: 0.92rem;
-    }
-
-    .field {
-      margin-bottom: 14px;
-    }
-
-    label {
-      display: block;
-      font-size: 0.85rem;
-      color: var(--muted);
-      margin-bottom: 6px;
-    }
+    .field { margin-bottom: 14px; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
 
     input[type="text"],
     input[type="search"],
@@ -149,27 +134,12 @@ $csrfJson = json_encode(
       font: inherit;
     }
 
-    textarea {
-      min-height: 105px;
-      resize: vertical;
-    }
+    textarea { min-height: 105px; resize: vertical; }
 
-    .row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
 
-    @media (max-width: 560px) {
-      .row { grid-template-columns: 1fr; }
-    }
-
-    .template-bar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 8px;
-    }
+    .template-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 
     .template-btn {
       background: var(--panel-2);
@@ -181,17 +151,9 @@ $csrfJson = json_encode(
       font-weight: 500;
     }
 
-    .template-btn:hover {
-      color: var(--text);
-      border-color: rgba(255, 255, 255, 0.25);
-    }
+    .template-btn:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.25); }
 
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-top: 16px;
-    }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 
     button {
       border: 0;
@@ -205,11 +167,7 @@ $csrfJson = json_encode(
 
     button:active { transform: scale(0.98); }
 
-    .btn-primary {
-      background: var(--accent);
-      color: #fff;
-    }
-
+    .btn-primary { background: var(--accent); color: #fff; }
     .btn-primary:hover { background: var(--accent-hover); }
 
     .btn-secondary {
@@ -226,22 +184,10 @@ $csrfJson = json_encode(
       font-size: 0.82rem;
     }
 
-    .status {
-      margin-top: 12px;
-      font-size: 0.88rem;
-      min-height: 20px;
-      color: #9cd6b0;
-    }
-
+    .status { margin-top: 12px; font-size: 0.88rem; min-height: 20px; color: #9cd6b0; }
     .status.error { color: #ff8a8a; }
 
-    .share-box {
-      margin-top: 12px;
-      display: none;
-      gap: 8px;
-      align-items: center;
-    }
-
+    .share-box { margin-top: 12px; display: none; gap: 8px; align-items: center; }
     .share-box.visible { display: flex; }
 
     .stage {
@@ -275,10 +221,7 @@ $csrfJson = json_encode(
       pointer-events: none;
     }
 
-    .card-content {
-      position: relative;
-      z-index: 1;
-    }
+    .card-content { position: relative; z-index: 1; }
 
     .badge {
       display: inline-block;
@@ -309,15 +252,20 @@ $csrfJson = json_encode(
 
     .gift-wrap {
       position: relative;
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
+      min-width: 190px;
+      min-height: 40px;
       border-radius: 12px;
       overflow: hidden;
       border: 1px dashed rgba(255, 255, 255, 0.45);
-      background: rgba(0, 0, 0, 0.25);
-      padding: 10px 16px;
+      background: rgba(0, 0, 0, 0.28);
+      padding: 8px 14px;
       font-weight: 700;
       letter-spacing: 0.05em;
     }
+
+    .gift-wrap[hidden] { display: none; }
 
     .gift-cover {
       position: absolute;
@@ -327,7 +275,8 @@ $csrfJson = json_encode(
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 0.85rem;
+      padding: 0 12px;
+      font-size: 0.82rem;
       font-weight: 700;
       cursor: pointer;
       user-select: none;
@@ -345,10 +294,8 @@ $csrfJson = json_encode(
       color: rgba(255, 255, 255, 0.85);
     }
 
-    .expiry-note.expired {
-      color: #ffb3b3;
-      font-weight: 600;
-    }
+    .expiry-note[hidden] { display: none; }
+    .expiry-note.expired { color: #ffb3b3; font-weight: 600; }
 
     .sender {
       position: relative;
@@ -368,9 +315,7 @@ $csrfJson = json_encode(
       margin-bottom: 14px;
     }
 
-    @media (max-width: 720px) {
-      .filter-row { grid-template-columns: 1fr; }
-    }
+    @media (max-width: 720px) { .filter-row { grid-template-columns: 1fr; } }
 
     .recent-list {
       list-style: none;
@@ -392,54 +337,9 @@ $csrfJson = json_encode(
       gap: 10px;
     }
 
-    .recent-title {
-      font-weight: 700;
-      margin-bottom: 4px;
-      overflow-wrap: anywhere;
-    }
-
-    .recent-meta {
-      font-size: 0.8rem;
-      color: var(--muted);
-    }
-
-    .recent-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      justify-content: flex-end;
-    }
-
-    @media print {
-      body {
-        background: #fff;
-        color: #111;
-      }
-      .app {
-        display: block;
-        max-width: 100%;
-        padding: 0;
-      }
-      #auth-panel,
-      #editor-panel,
-      #recent-panel,
-      #admin-panel,
-      #particles,
-      .gift-cover {
-        display: none !important;
-      }
-      #preview-panel {
-        box-shadow: none;
-        border: 0;
-        padding: 0;
-      }
-      .stage {
-        min-height: auto;
-        border: 1px solid #ccc;
-        print-color-adjust: exact;
-        -webkit-print-color-adjust: exact;
-      }
-    }
+    .recent-title { font-weight: 700; margin-bottom: 4px; overflow-wrap: anywhere; }
+    .recent-meta { font-size: 0.8rem; color: var(--muted); }
+    .recent-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
   </style>
 </head>
 <body>
@@ -545,7 +445,7 @@ $csrfJson = json_encode(
 
           <div id="gift-wrap" class="gift-wrap" hidden>
             <span id="preview-gift"></span>
-            <div id="gift-cover" class="gift-cover" title="Klicken zum Aufdecken">Klicken zum Aufdecken</div>
+            <div id="gift-cover" class="gift-cover" title="Klicken zum Aufdecken">Aufdecken</div>
           </div>
 
           <div id="expiry-note" class="expiry-note" hidden></div>
