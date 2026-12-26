@@ -8,6 +8,9 @@ final class Auth
     {
     }
 
+    /**
+     * @return array{id: int, username: string}
+     */
     public function register(string $username, string $password): array
     {
         $cleanName = trim($username);
@@ -46,6 +49,9 @@ final class Auth
         return ['id' => $userId, 'username' => $cleanName];
     }
 
+    /**
+     * @return array{id: int, username: string}
+     */
     public function login(string $username, string $password): array
     {
         $cleanName = trim($username);
@@ -72,6 +78,9 @@ final class Auth
         }
     }
 
+    /**
+     * @return array{id: int, username: string}|null
+     */
     public function currentUser(): ?array
     {
         $id = $_SESSION['user_id'] ?? null;

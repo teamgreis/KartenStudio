@@ -30,7 +30,7 @@ $userJson = json_encode(
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KartenStudio – PHP 8.6 + MySQL/MariaDB + Benutzerkonten</title>
+  <title>KartenStudio – Auto-DB + PHP 8.x + MySQL/MariaDB</title>
   <style>
     :root {
       --bg: #0f1219;
@@ -237,7 +237,6 @@ $userJson = json_encode(
 
     .share-box.visible { display: flex; }
 
-    /* Karten-Vorschau */
     .stage {
       position: relative;
       overflow: hidden;
@@ -355,7 +354,6 @@ $userJson = json_encode(
       overflow-wrap: anywhere;
     }
 
-    /* Meine Karten */
     .recent-list {
       list-style: none;
       margin: 0;
@@ -449,7 +447,7 @@ $userJson = json_encode(
 
     <section id="editor-panel" class="panel">
       <h1>KartenStudio</h1>
-      <p class="sub">Alle Karten und Konten liegen in deiner MySQL/MariaDB-Datenbank (über phpMyAdmin sichtbar).</p>
+      <p class="sub">Datenbank und Tabellen werden automatisch angelegt (MySQL/MariaDB + phpMyAdmin).</p>
 
       <form id="card-form">
         <div class="field">

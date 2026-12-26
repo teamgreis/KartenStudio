@@ -95,7 +95,7 @@ final class CardStore
      */
     public function listByUser(int $userId, int $limit = 20): array
     {
-        $limit = clamp($limit, min: 1, max: 50);
+        $safeLimit = max(1, min(50, $limit));
         $stmt = $this->pdo->prepare(
             'SELECT id, user_id, occasion, theme, recipient, sender, expires_at, created_at
              FROM cards
@@ -104,7 +104,7 @@ final class CardStore
              LIMIT :limit'
         );
         $stmt->bindValue(':user_id', $userId, \PDO::PARAM_INT);
-        $stmt->bindValue(':limit', $limit, \PDO::PARAM_INT);
+        $stmt->bindValue(':limit', $safeLimit, \PDO::PARAM_INT);
         $stmt->execute();
 
         return $stmt->fetchAll();
@@ -130,9 +130,11 @@ final class CardStore
         if (!is_string($value)) {
             return '';
         }
-        $maxLength = clamp($maxLength, min: 1, max: 2000);
+        $safeMax = max(1, min(2000, $maxLength));
         $trimmed = trim($value);
-        return mb_substr($trimmed, 0, $maxLength);
+        return function_exists('mb_substr')
+            ? mb_substr($trimmed, 0, $safeMax, 'UTF-8')
+            : substr($trimmed, 0, $safeMax);
     }
 
     private function cleanDate(mixed $value): ?string
