@@ -359,6 +359,11 @@ $csrfJson = json_encode(
 
       <form id="card-form">
         <div class="field">
+          <label>Design-Presets (1-Klick)</label>
+          <div id="preset-bar" class="template-bar" aria-label="Design-Presets"></div>
+        </div>
+
+        <div class="field">
           <label for="occasion">Anlass</label>
           <select id="occasion" name="occasion" class="hig-select">
             <option value="greeting">Grußkarte</option>

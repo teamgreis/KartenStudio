@@ -4,6 +4,7 @@
 
   const form = document.getElementById('card-form');
   const submitBtn = form ? form.querySelector('button[type="submit"]') : null;
+  const presetBarEl = document.getElementById('preset-bar');
   const occasionEl = document.getElementById('occasion');
   const recipientEl = document.getElementById('recipient');
   const senderEl = document.getElementById('sender');
@@ -88,6 +89,50 @@
     ],
   };
 
+  const designPresets = [
+    {
+      name: 'Studio Klar',
+      occasion: 'greeting',
+      theme: 'auto',
+      font_style: 'rounded',
+      frame_style: 'glass',
+      effect_style: 'particles',
+      badge_text: 'Grußkarte',
+      message: 'Ich wollte dir einfach mal liebe Grüße da lassen – klar gestaltet und direkt geteilt.',
+    },
+    {
+      name: 'Editorial Klassisch',
+      occasion: 'birthday',
+      theme: 'berry',
+      font_style: 'serif',
+      frame_style: 'bold',
+      effect_style: 'stars',
+      badge_text: 'Alles Gute',
+      message: 'Herzlichen Glückwunsch zum Geburtstag! Auf ein neues Jahr voller guter Momente und Ruhe.',
+    },
+    {
+      name: 'Gutschein Edition',
+      occasion: 'gift',
+      theme: 'sunset',
+      font_style: 'sans',
+      frame_style: 'dashed',
+      effect_style: 'particles',
+      badge_text: 'Gutschein',
+      message: 'Ein kleiner Gutschein für dich – einfach den Code aufdecken und genießen.',
+      gift_code: 'KARTE-2026',
+    },
+    {
+      name: 'Winter & Licht',
+      occasion: 'christmas',
+      theme: 'forest',
+      font_style: 'serif',
+      frame_style: 'glass',
+      effect_style: 'stars',
+      badge_text: 'Frohe Tage',
+      message: 'Entspannte Feiertage und ein ruhiger Start ins neue Jahr für dich und deine Liebsten.',
+    },
+  ];
+
   function setStatus(text, isError = false) {
     statusEl.textContent = text;
     statusEl.classList.toggle('error', isError);
@@ -150,6 +195,37 @@
         renderPreview();
       });
       templateBarEl.appendChild(btn);
+    }
+  }
+
+  function applyDesignPreset(preset) {
+    occasionEl.value = preset.occasion;
+    if (themeEl) themeEl.value = preset.theme;
+    if (fontStyleEl) fontStyleEl.value = preset.font_style;
+    if (frameStyleEl) frameStyleEl.value = preset.frame_style;
+    if (effectStyleEl) effectStyleEl.value = preset.effect_style;
+    if (badgeTextEl) badgeTextEl.value = preset.badge_text || '';
+    if (preset.message) messageEl.value = preset.message;
+    if (typeof preset.gift_code === 'string' && !giftCodeEl.value.trim()) {
+      giftCodeEl.value = preset.gift_code;
+      giftCoverEl.classList.remove('revealed');
+    }
+    renderTemplates();
+    renderPreview();
+    setStatus(`Preset „${preset.name}“ angewendet.`);
+  }
+
+  function renderPresets() {
+    if (!presetBarEl) return;
+    presetBarEl.textContent = '';
+
+    for (const preset of designPresets) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'hig-btn hig-btn-secondary template-btn';
+      btn.textContent = preset.name;
+      btn.addEventListener('click', () => applyDesignPreset(preset));
+      presetBarEl.appendChild(btn);
     }
   }
 
@@ -559,6 +635,7 @@
 
   syncSubmitButtonLabel();
   renderAuthUi();
+  renderPresets();
   renderTemplates();
   renderPreview();
   loadMyCards();
