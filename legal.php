@@ -13,6 +13,26 @@ $currentUser = $auth->currentUser();
 
 $backUrl = $currentUser !== null ? 'index.php' : 'welcome.php';
 $backLabel = $currentUser !== null ? 'Zurück zum Editor' : 'Zurück zur Startseite';
+
+$defaults = [
+    'legal_provider' => '',
+    'legal_address'  => '',
+    'legal_email'    => '',
+    'legal_phone'    => '',
+    'legal_domain'   => '',
+    'privacy_extra'  => '',
+];
+
+$settings = $defaults;
+$stmt = $pdo->query('SELECT setting_key, setting_value FROM site_settings');
+foreach ($stmt->fetchAll() as $row) {
+    $key = (string) ($row['setting_key'] ?? '');
+    if (array_key_exists($key, $settings)) {
+        $settings[$key] = (string) ($row['setting_value'] ?? '');
+    }
+}
+
+$hasAnyLegalInfo = trim($settings['legal_provider'] . $settings['legal_address'] . $settings['legal_email']) !== '';
 ?>
 <!DOCTYPE html>
 <html lang="de">
@@ -63,9 +83,9 @@ $backLabel = $currentUser !== null ? 'Zurück zum Editor' : 'Zurück zur Startse
       padding-left: 20px;
     }
 
-    .placeholder {
-      color: #8cc4ff;
-      font-weight: 600;
+    .missing {
+      color: var(--text-tertiary);
+      font-style: italic;
     }
 
     .toc {
@@ -116,20 +136,51 @@ $backLabel = $currentUser !== null ? 'Zurück zum Editor' : 'Zurück zur Startse
         <a href="#datenschutz" class="hig-btn hig-btn-secondary">Datenschutz</a>
         <a href="#nutzung" class="hig-btn hig-btn-secondary">Nutzungshinweise</a>
       </div>
-      <div class="note">
-        <strong>Hinweis vor Veröffentlichung:</strong> Ersetze alle markierten <span class="placeholder">[Platzhalter]</span> durch deine tatsächlichen Angaben und prüfe die Texte für deinen konkreten Einsatz. Dies ist eine technische Vorlage und keine Rechtsberatung.
-      </div>
+
+      <?php if (!$hasAnyLegalInfo): ?>
+        <div class="note">
+          Die Anbieter- und Kontaktdaten für diese Instanz wurden noch nicht im <strong>Admin-Dashboard</strong> eingetragen.
+          Administratoren können sie dort jederzeit direkt pflegen.
+        </div>
+      <?php endif; ?>
     </section>
 
     <section id="impressum" class="hig-surface card">
       <h2>Impressum</h2>
       <p>Angaben gemäß den geltenden gesetzlichen Informationspflichten:</p>
       <ul>
-        <li><strong>Anbieter / Verantwortliche Person:</strong> <span class="placeholder">[Vor- und Nachname / Name der Einrichtung]</span></li>
-        <li><strong>Anschrift:</strong> <span class="placeholder">[Straße und Hausnummer, PLZ Ort]</span></li>
-        <li><strong>Kontakt:</strong> E-Mail: <span class="placeholder">[kontakt@beispiel.de]</span></li>
-        <li><strong>Projekt / Domain:</strong> KartenStudio (<span class="placeholder">[https://ks.teamgreis.ynh.fr]</span>)</li>
+        <li>
+          <strong>Anbieter / Verantwortliche Person:</strong>
+          <?php if ($settings['legal_provider'] !== ''): ?>
+            <?= htmlspecialchars($settings['legal_provider'], ENT_QUOTES, 'UTF-8') ?>
+          <?php else: ?>
+            <span class="missing">Noch nicht im Admin-Dashboard hinterlegt</span>
+          <?php endif; ?>
+        </li>
+        <li>
+          <strong>Anschrift:</strong>
+          <?php if ($settings['legal_address'] !== ''): ?>
+            <?= nl2br(htmlspecialchars($settings['legal_address'], ENT_QUOTES, 'UTF-8')) ?>
+          <?php else: ?>
+            <span class="missing">Noch nicht im Admin-Dashboard hinterlegt</span>
+          <?php endif; ?>
+        </li>
+        <li>
+          <strong>Kontakt (E-Mail):</strong>
+          <?php if ($settings['legal_email'] !== ''): ?>
+            <?= htmlspecialchars($settings['legal_email'], ENT_QUOTES, 'UTF-8') ?>
+          <?php else: ?>
+            <span class="missing">Noch nicht im Admin-Dashboard hinterlegt</span>
+          <?php endif; ?>
+        </li>
+        <?php if ($settings['legal_phone'] !== ''): ?>
+          <li><strong>Telefon:</strong> <?= htmlspecialchars($settings['legal_phone'], ENT_QUOTES, 'UTF-8') ?></li>
+        <?php endif; ?>
+        <?php if ($settings['legal_domain'] !== ''): ?>
+          <li><strong>Projekt / Domain:</strong> <?= htmlspecialchars($settings['legal_domain'], ENT_QUOTES, 'UTF-8') ?></li>
+        <?php endif; ?>
       </ul>
+
       <h3>Haftung für Inhalte &amp; Links</h3>
       <p>
         Die Inhalte dieser Anwendung wurden mit Sorgfalt erstellt. Für die Richtigkeit, Vollständigkeit und Aktualität
@@ -147,13 +198,15 @@ $backLabel = $currentUser !== null ? 'Zurück zum Editor' : 'Zurück zur Startse
 
       <h3>1. Verantwortlicher</h3>
       <p>
-        Verantwortlich für die Datenverarbeitung im Sinne der DSGVO ist:
-        <span class="placeholder">[Vor- und Nachname / Name der Einrichtung, Anschrift, E-Mail-Adresse]</span>.
+        Verantwortlich für die Datenverarbeitung ist der oben im Impressum genannte Anbieter
+        <?php if ($settings['legal_provider'] !== '' || $settings['legal_email'] !== ''): ?>
+          (<?= htmlspecialchars(trim($settings['legal_provider'] . ' ' . $settings['legal_email']), ENT_QUOTES, 'UTF-8') ?>)
+        <?php endif; ?>.
       </p>
 
       <h3>2. Welche Daten verarbeitet werden</h3>
       <ul>
-        <li><strong>Server- &amp; Zugriffsdaten:</strong> Beim Aufruf der Seiten erfasst der Webserver (z. B. Nginx / PHP-FPM) technisch notwendige Verbindungsdaten wie IP-Adresse, Zeitpunkt, angeforderte Ressource, Statuscode und Browser-/Client-Kennung (User-Agent) in Logdateien zur Stabilität und Sicherheit.</li>
+        <li><strong>Server- &amp; Zugriffsdaten:</strong> Beim Aufruf der Seiten erfasst der Webserver technisch notwendige Verbindungsdaten wie IP-Adresse, Zeitpunkt, angeforderte Ressource, Statuscode und Browser-/Client-Kennung (User-Agent) in Logdateien zur Stabilität und Sicherheit.</li>
         <li><strong>Kontodaten:</strong> Bei der Registrierung werden Benutzername, normalisierte E-Mail-Adresse, Passwort-Hash (keine Klartext-Passwörter), Rolle und Erstellungszeitpunkt in der SQLite-Datenbank gespeichert.</li>
         <li><strong>Karten- &amp; Gutscheindaten:</strong> Erstellte Karten (Anlass, Empfänger, Absender, Nachricht, Design-/Gestaltungsoptionen, optionaler Gutscheincode, Einlösestatus, Ablaufdatum und Zeitstempel) werden in der Datenbank gespeichert.</li>
         <li><strong>Session- &amp; Sicherheitsdaten:</strong> Für Login-Sessions und CSRF-Schutz werden Session-Cookies bzw. Session-Token verwendet.</li>
@@ -172,11 +225,16 @@ $backLabel = $currentUser !== null ? 'Zurück zum Editor' : 'Zurück zur Startse
         Server-Logs werden nach den jeweiligen System-/Host-Regeln rotiert.
       </p>
 
-      <h3>5. Deine Rechte</h3>
+      <h3>5. Deine Rechte &amp; Ergänzungen</h3>
       <p>
         Du hast im Rahmen der gesetzlichen Vorgaben das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung
         der Verarbeitung, Datenübertragbarkeit sowie Widerspruch gegen die Verarbeitung und Beschwerde bei einer Aufsichtsbehörde.
       </p>
+
+      <?php if ($settings['privacy_extra'] !== ''): ?>
+        <h3>6. Zusätzliche Hinweise dieser Instanz</h3>
+        <p><?= nl2br(htmlspecialchars($settings['privacy_extra'], ENT_QUOTES, 'UTF-8')) ?></p>
+      <?php endif; ?>
     </section>
 
     <section id="nutzung" class="hig-surface card">
@@ -186,6 +244,9 @@ $backLabel = $currentUser !== null ? 'Zurück zum Editor' : 'Zurück zur Startse
         <li><strong>Gutscheincodes &amp; Links:</strong> Teilbare Karten-Links und Gutscheincodes können von Personen eingesehen werden, denen du den Link oder Code weitergibst.</li>
         <li><strong>Administration:</strong> Administratoren haben Zugriff auf die systemweite Nutzer- und Kartenverwaltung zur Pflege und Moderation.</li>
       </ul>
+      <div class="note">
+        Diese Seite ist eine technische Vorlage für die Anwendung und ersetzt keine individuelle Rechtsberatung.
+      </div>
     </section>
   </main>
 </body>

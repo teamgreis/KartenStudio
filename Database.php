@@ -101,6 +101,14 @@ final class Database
             )'
         );
 
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS site_settings (
+                setting_key TEXT PRIMARY KEY,
+                setting_value TEXT NOT NULL DEFAULT \'\',
+                updated_at TEXT NOT NULL
+            )'
+        );
+
         $userCols = array_column($pdo->query('PRAGMA table_info(users)')->fetchAll(), 'name');
         if (!in_array('role', $userCols, true)) {
             $pdo->exec('ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT \'user\'');
