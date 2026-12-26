@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-require_once dirname(__DIR__) . '/src/Database.php';
-require_once dirname(__DIR__) . '/src/Auth.php';
-require_once dirname(__DIR__) . '/src/CardStore.php';
-require_once dirname(__DIR__) . '/src/Csrf.php';
+require_once __DIR__ . '/Database.php';
+require_once __DIR__ . '/Auth.php';
+require_once __DIR__ . '/CardStore.php';
+require_once __DIR__ . '/Csrf.php';
 
 session_start();
 header('Content-Type: application/json; charset=utf-8');

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-require_once dirname(__DIR__) . '/src/Database.php';
+require_once __DIR__ . '/Database.php';
 
 $isCli = PHP_SAPI === 'cli';
 

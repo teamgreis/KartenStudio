@@ -47,18 +47,6 @@
   let editingCardId = null;
   let currentCardRedeemed = false;
 
-  function endpointUrl(route, params = {}) {
-    const url = new URL(window.location.href);
-    url.search = '';
-    url.searchParams.set('route', route);
-    for (const [key, value] of Object.entries(params)) {
-      if (value !== undefined && value !== null && value !== '') {
-        url.searchParams.set(key, String(value));
-      }
-    }
-    return url.toString();
-  }
-
   function csrfHeaders(extraHeaders = {}) {
     return {
       ...extraHeaders,
@@ -130,7 +118,7 @@
     setAuthStatus('');
 
     try {
-      const res = await fetch(endpointUrl('auth'), {
+      const res = await fetch('ks_auth.php', {
         method: 'POST',
         headers: csrfHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ action, username, password }),
@@ -147,7 +135,7 @@
       setAuthStatus(currentUser ? `Willkommen, ${currentUser.username}!` : 'Ausgeloggt.');
       await loadMyCards();
     } catch {
-      setAuthStatus('Netzwerkfehler bei der Anmeldung.', true);
+      setAuthStatus('Netzwerkfehler bei ks_auth.php.', true);
     }
   }
 
@@ -155,7 +143,7 @@
   registerBtn.addEventListener('click', () => sendAuthAction('register'));
   logoutBtn.addEventListener('click', async () => {
     try {
-      await fetch(endpointUrl('auth'), {
+      await fetch('ks_auth.php', {
         method: 'POST',
         headers: csrfHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ action: 'logout' }),
@@ -348,7 +336,7 @@
         redeemBtn.addEventListener('click', async () => {
           try {
             const res = await fetch(
-              endpointUrl('api', { id: item.id, toggle_redeemed: 1 }),
+              `api.php?id=${encodeURIComponent(item.id)}&toggle_redeemed=1`,
               {
                 method: 'PUT',
                 headers: csrfHeaders(),
@@ -384,7 +372,7 @@
       editBtn.textContent = 'Bearbeiten';
       editBtn.addEventListener('click', async () => {
         try {
-          const res = await fetch(endpointUrl('api', { id: item.id }));
+          const res = await fetch(`api.php?id=${encodeURIComponent(item.id)}`);
           const data = await res.json();
           if (!res.ok || !data.card) {
             setStatus(data.error || 'Karte konnte nicht zum Bearbeiten geladen werden.', true);
@@ -412,7 +400,7 @@
       dupBtn.textContent = 'Duplizieren';
       dupBtn.addEventListener('click', async () => {
         try {
-          const res = await fetch(endpointUrl('api', { id: item.id }));
+          const res = await fetch(`api.php?id=${encodeURIComponent(item.id)}`);
           const data = await res.json();
           if (!res.ok || !data.card) {
             setStatus(data.error || 'Karte konnte nicht zum Duplizieren geladen werden.', true);
@@ -450,7 +438,7 @@
       delBtn.textContent = 'Löschen';
       delBtn.addEventListener('click', async () => {
         try {
-          const delRes = await fetch(endpointUrl('api', { id: item.id }), {
+          const delRes = await fetch(`api.php?id=${encodeURIComponent(item.id)}`, {
             method: 'DELETE',
             headers: csrfHeaders(),
           });
@@ -498,7 +486,7 @@
     }
 
     try {
-      const res = await fetch(endpointUrl('api', { mine: 1 }));
+      const res = await fetch('api.php?mine=1');
       const data = await res.json();
       if (!res.ok || !Array.isArray(data.cards)) {
         return;
@@ -561,8 +549,8 @@
 
     try {
       const endpoint = isUpdate
-        ? endpointUrl('api', { id: editingCardId })
-        : endpointUrl('api');
+        ? `api.php?id=${encodeURIComponent(editingCardId)}`
+        : 'api.php';
 
       const res = await fetch(endpoint, {
         method: isUpdate ? 'PUT' : 'POST',
@@ -593,7 +581,7 @@
       );
       await loadMyCards();
     } catch {
-      setStatus('Netzwerkfehler beim Speichern.', true);
+      setStatus('Netzwerkfehler beim Verbinden mit api.php.', true);
     }
   });
 
