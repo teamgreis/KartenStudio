@@ -19,6 +19,12 @@ $auth = new Auth($pdo);
 $store = new CardStore($pdo);
 
 $currentUser = $auth->currentUser();
+if ($currentUser === null) {
+    header('Location: welcome.php');
+    exit;
+}
+
+$isAdmin = $auth->isAdmin($currentUser);
 $cardId = $_GET['id'] ?? null;
 $initialCard = is_string($cardId) && $cardId !== '' ? $store->find($cardId) : null;
 $csrfToken = Csrf::token();
@@ -66,7 +72,7 @@ $csrfJson = json_encode(
     }
 
     .app {
-      max-width: 1180px;
+      max-width: 1200px;
       margin: 0 auto;
       padding: 24px 18px 48px;
       display: grid;
@@ -98,18 +104,21 @@ $csrfJson = json_encode(
       gap: 14px;
     }
 
-    .auth-forms {
+    .auth-actions {
       display: flex;
       flex-wrap: wrap;
       gap: 10px;
       align-items: center;
     }
 
-    .auth-forms[hidden] { display: none; }
-
-    .auth-forms input {
-      width: auto;
-      min-width: 150px;
+    .link-btn {
+      display: inline-block;
+      padding: 9px 14px;
+      border-radius: 10px;
+      text-decoration: none;
+      font-weight: 600;
+      background: var(--accent);
+      color: #fff;
     }
 
     h1 { margin: 0 0 6px; font-size: 1.45rem; }
@@ -121,7 +130,6 @@ $csrfJson = json_encode(
 
     input[type="text"],
     input[type="search"],
-    input[type="password"],
     input[type="date"],
     select,
     textarea {
@@ -137,7 +145,17 @@ $csrfJson = json_encode(
     textarea { min-height: 105px; resize: vertical; }
 
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
+    .row-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    @media (max-width: 720px) { .row, .row-3 { grid-template-columns: 1fr; } }
+
+    .check-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text);
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
 
     .template-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 
@@ -201,7 +219,7 @@ $csrfJson = json_encode(
       justify-content: space-between;
       border: 1px solid rgba(255, 255, 255, 0.18);
       background: linear-gradient(135deg, #253b6e, #1a243d);
-      transition: background 0.3s ease;
+      transition: background 0.3s ease, border-color 0.25s ease;
     }
 
     .stage[data-theme="greeting"]  { background: linear-gradient(135deg, #253b6e, #1a243d); }
@@ -212,6 +230,14 @@ $csrfJson = json_encode(
     .stage[data-theme="sunset"]    { background: linear-gradient(135deg, #9a3412, #831843); }
     .stage[data-theme="forest"]    { background: linear-gradient(135deg, #14532d, #1e293b); }
     .stage[data-theme="berry"]     { background: linear-gradient(135deg, #6b21a8, #1e1b4b); }
+
+    .stage[data-font="serif"]   { font-family: Georgia, "Times New Roman", serif; }
+    .stage[data-font="mono"]    { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .stage[data-font="rounded"] { font-family: "Trebuchet MS", "Segoe UI", rounded, sans-serif; }
+
+    .stage[data-frame="bold"]   { border-width: 3px; border-color: rgba(255, 255, 255, 0.42); }
+    .stage[data-frame="glass"]  { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22), 0 20px 50px rgba(0, 0, 0, 0.45); }
+    .stage[data-frame="dashed"] { border-style: dashed; border-width: 2px; border-color: rgba(255, 255, 255, 0.45); }
 
     #particles {
       position: absolute;
@@ -310,12 +336,13 @@ $csrfJson = json_encode(
 
     .filter-row {
       display: grid;
-      grid-template-columns: 1.6fr 1fr 1fr;
+      grid-template-columns: 1.6fr 1fr 1fr auto;
       gap: 12px;
       margin-bottom: 14px;
+      align-items: center;
     }
 
-    @media (max-width: 720px) { .filter-row { grid-template-columns: 1fr; } }
+    @media (max-width: 820px) { .filter-row { grid-template-columns: 1fr; } }
 
     .recent-list {
       list-style: none;
@@ -348,17 +375,13 @@ $csrfJson = json_encode(
       <div class="auth-bar">
         <div>
           <h2 style="margin:0 0 4px;">Benutzerkonto</h2>
-          <div id="auth-state" class="recent-meta">Nicht eingeloggt</div>
+          <div id="auth-state" class="recent-meta"></div>
         </div>
 
-        <div id="logged-out-controls" class="auth-forms">
-          <input id="auth-username" type="text" maxlength="32" placeholder="Benutzername" aria-label="Benutzername" />
-          <input id="auth-password" type="password" maxlength="128" placeholder="Passwort" aria-label="Passwort" />
-          <button type="button" id="login-btn" class="btn-primary">Login</button>
-          <button type="button" id="register-btn" class="btn-secondary">Registrieren</button>
-        </div>
-
-        <div id="logged-in-controls" class="auth-forms" hidden>
+        <div class="auth-actions">
+          <?php if ($isAdmin): ?>
+            <a href="admin_dashboard.php" class="link-btn">Eigenes Admin-Dashboard</a>
+          <?php endif; ?>
           <button type="button" id="logout-btn" class="btn-secondary">Logout</button>
         </div>
       </div>
@@ -408,20 +431,65 @@ $csrfJson = json_encode(
           </div>
         </div>
 
+        <div class="row-3">
+          <div class="field">
+            <label for="theme">Farb-Preset</label>
+            <select id="theme" name="theme">
+              <option value="auto">Passend zum Anlass</option>
+              <option value="ocean">Ozeanblau</option>
+              <option value="sunset">Sonnenuntergang</option>
+              <option value="forest">Tannengrün</option>
+              <option value="berry">Beere &amp; Nacht</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="font_style">Schriftstil</label>
+            <select id="font_style" name="font_style">
+              <option value="sans">Modern (Sans)</option>
+              <option value="serif">Klassisch (Serif)</option>
+              <option value="mono">Schreibmaschine (Mono)</option>
+              <option value="rounded">Weich (Rounded)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="frame_style">Rahmen &amp; Effekt</label>
+            <select id="frame_style" name="frame_style">
+              <option value="soft">Dezent</option>
+              <option value="bold">Kräftig</option>
+              <option value="glass">Glanz</option>
+              <option value="dashed">Gestrichelt</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label for="badge_text">Eigener Badge-Text (optional)</label>
+            <input id="badge_text" name="badge_text" type="text" maxlength="36" placeholder="z. B. VIP-Gruesse" />
+          </div>
+          <div class="field">
+            <label for="effect_style">Partikel-Effekt</label>
+            <select id="effect_style" name="effect_style">
+              <option value="particles">Partikel</option>
+              <option value="stars">Sterne</option>
+              <option value="none">Ohne Effekt</option>
+            </select>
+          </div>
+        </div>
+
         <div class="field">
-          <label for="theme">Farb-Preset</label>
-          <select id="theme" name="theme">
-            <option value="auto">Passend zum Anlass</option>
-            <option value="ocean">Ozeanblau</option>
-            <option value="sunset">Sonnenuntergang</option>
-            <option value="forest">Tannengrün</option>
-            <option value="berry">Beere &amp; Nacht</option>
-          </select>
+          <label class="check-inline">
+            <input id="is_favorite" name="is_favorite" type="checkbox" />
+            Als Favorit oben anpinnen
+          </label>
         </div>
 
         <div class="actions">
           <button type="submit" class="btn-primary">In Datenbank speichern</button>
           <button type="button" id="new-card-btn" class="btn-secondary">Neue Karte</button>
+          <button type="button" id="duplicate-btn" class="btn-secondary">Als Kopie speichern</button>
           <button type="button" id="print-btn" class="btn-secondary">Drucken / PDF</button>
         </div>
 
@@ -435,7 +503,7 @@ $csrfJson = json_encode(
     </section>
 
     <section id="preview-panel" class="panel">
-      <div id="stage" class="stage" data-occasion="greeting" data-theme="greeting">
+      <div id="stage" class="stage" data-occasion="greeting" data-theme="greeting" data-font="sans" data-frame="soft">
         <canvas id="particles"></canvas>
 
         <div class="card-content">
@@ -456,7 +524,7 @@ $csrfJson = json_encode(
     </section>
 
     <section id="recent-panel" class="panel full-span">
-      <h2>Meine gespeicherten Karten</h2>
+      <h2>Gespeicherte Karten</h2>
       <div class="filter-row">
         <input id="filter-query" type="search" placeholder="Suche nach Empfänger, Absender, Code oder ID..." aria-label="Karten durchsuchen" />
         <select id="filter-occasion" aria-label="Nach Anlass filtern">
@@ -471,20 +539,9 @@ $csrfJson = json_encode(
           <option value="open">Offene Gutscheine</option>
           <option value="redeemed">Eingelöste Gutscheine</option>
         </select>
+        <button type="button" id="export-json-btn" class="btn-secondary">JSON-Export</button>
       </div>
       <ul id="recent-list" class="recent-list"></ul>
-    </section>
-
-    <section id="admin-panel" class="panel full-span" hidden>
-      <h2>Admin-Dashboard (SQLite-Datenbankpflege)</h2>
-      <div id="admin-stats" class="recent-meta" style="margin-bottom:14px;"></div>
-      <div id="admin-status" class="status" role="status"></div>
-
-      <h3 style="margin:14px 0 8px;font-size:1rem;">Benutzer &amp; Rollen</h3>
-      <ul id="admin-users-list" class="recent-list" style="margin-bottom:18px;"></ul>
-
-      <h3 style="margin:14px 0 8px;font-size:1rem;">Alle Karten (sicher über Formular bearbeiten)</h3>
-      <ul id="admin-cards-list" class="recent-list"></ul>
     </section>
   </main>
 

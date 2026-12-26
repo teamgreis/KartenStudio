@@ -1,12 +1,6 @@
 (() => {
   const authStateEl = document.getElementById('auth-state');
   const authStatusEl = document.getElementById('auth-status');
-  const loggedOutControls = document.getElementById('logged-out-controls');
-  const loggedInControls = document.getElementById('logged-in-controls');
-  const authUsernameEl = document.getElementById('auth-username');
-  const authPasswordEl = document.getElementById('auth-password');
-  const loginBtn = document.getElementById('login-btn');
-  const registerBtn = document.getElementById('register-btn');
   const logoutBtn = document.getElementById('logout-btn');
 
   const form = document.getElementById('card-form');
@@ -18,10 +12,17 @@
   const templateBarEl = document.getElementById('template-bar');
   const giftCodeEl = document.getElementById('gift_code');
   const themeEl = document.getElementById('theme');
+  const fontStyleEl = document.getElementById('font_style');
+  const frameStyleEl = document.getElementById('frame_style');
+  const badgeTextEl = document.getElementById('badge_text');
+  const effectStyleEl = document.getElementById('effect_style');
+  const isFavoriteEl = document.getElementById('is_favorite');
   const expiresAtEl = document.getElementById('expires_at');
   const newCardBtn = document.getElementById('new-card-btn');
+  const duplicateBtn = document.getElementById('duplicate-btn');
   const printBtn = document.getElementById('print-btn');
   const copyBtn = document.getElementById('copy-btn');
+  const exportJsonBtn = document.getElementById('export-json-btn');
 
   const statusEl = document.getElementById('status');
   const shareBox = document.getElementById('share-box');
@@ -30,12 +31,6 @@
   const filterOccasionEl = document.getElementById('filter-occasion');
   const filterRedeemedEl = document.getElementById('filter-redeemed');
   const recentListEl = document.getElementById('recent-list');
-
-  const adminPanelEl = document.getElementById('admin-panel');
-  const adminStatsEl = document.getElementById('admin-stats');
-  const adminStatusEl = document.getElementById('admin-status');
-  const adminUsersListEl = document.getElementById('admin-users-list');
-  const adminCardsListEl = document.getElementById('admin-cards-list');
 
   const stageEl = document.getElementById('stage');
   const badgeEl = document.getElementById('badge');
@@ -47,7 +42,7 @@
   const giftCoverEl = document.getElementById('gift-cover');
   const expiryNoteEl = document.getElementById('expiry-note');
 
-  let currentUser = window.INITIAL_USER && typeof window.INITIAL_USER === 'object' ? window.INITIAL_USER : null;
+  const currentUser = window.INITIAL_USER && typeof window.INITIAL_USER === 'object' ? window.INITIAL_USER : null;
   const csrfToken = typeof window.CSRF_TOKEN === 'string' ? window.CSRF_TOKEN : '';
   let allUserCards = [];
   let editingCardId = null;
@@ -75,18 +70,22 @@
     greeting: [
       { title: 'Herzliche Grüße', text: 'Ich wollte dir einfach mal zwischendurch liebe Grüße da lassen und dir einen richtig entspannten Tag wünschen!' },
       { title: 'Danke dir', text: 'Vielen Dank für deine Unterstützung und die gemeinsame Zeit – das bedeutet mir wirklich viel.' },
+      { title: 'Neuer Anfang', text: 'Alles Gute für deinen nächsten Schritt – ich drücke dir fest die Daumen!' },
     ],
     christmas: [
       { title: 'Frohe Festtage', text: 'Frohe Weihnachten und ein paar ruhige, gemütliche Tage im Kreis deiner Liebsten. Komm gut ins neue Jahr!' },
       { title: 'Wintergruß', text: 'Lichterglanz, heiße Schokolade und entspannte Stunden – ich wünsche dir eine wunderbare Weihnachtszeit!' },
+      { title: 'Jahresausklang', text: 'Danke für das gemeinsame Jahr – hab erholsame Feiertage und einen tollen Start ins neue Jahr!' },
     ],
     birthday: [
       { title: 'Alles Gute', text: 'Herzlichen Glückwunsch zum Geburtstag! Auf ein neues Lebensjahr voller guter Momente, Gesundheit und Freude.' },
       { title: 'Lass dich feiern', text: 'Alles Liebe zum Geburtstag! Heute gehört der Tag ganz dir – genieße ihn in vollen Zügen.' },
+      { title: 'Ein besonderer Tag', text: 'Zu deinem Geburtstag wünsche ich dir viel Rückenwind, Gesundheit und viele schöne Überraschungen.' },
     ],
     gift: [
       { title: 'Kleiner Gutschein', text: 'Hier kommt eine kleine Überraschung für dich. Deck den Code auf und löse ihn ein, wann immer es passt!' },
       { title: 'Zeit zusammen', text: 'Ein Gutschein für eine gemeinsame Aktion oder eine kleine Freude zwischendurch – viel Spaß damit!' },
+      { title: 'Wunsch-Gutschein', text: 'Ein kleiner Beitrag zu deinem nächsten Lieblingswunsch – einfach Code aufdecken und einlösen!' },
     ],
   };
 
@@ -100,12 +99,6 @@
     authStatusEl.classList.toggle('error', isError);
   }
 
-  function setAdminStatus(text, isError = false) {
-    if (!adminStatusEl) return;
-    adminStatusEl.textContent = text;
-    adminStatusEl.classList.toggle('error', isError);
-  }
-
   function syncSubmitButtonLabel() {
     if (!submitBtn) return;
     submitBtn.textContent = editingCardId ? 'Änderungen speichern' : 'In Datenbank speichern';
@@ -117,181 +110,15 @@
   }
 
   function renderAuthUi() {
-    if (currentUser) {
-      const roleLabel = currentUser.role === 'admin' ? 'Admin' : 'Benutzer';
-      authStateEl.textContent = `Eingeloggt als ${currentUser.username} (${roleLabel}, ID #${currentUser.id})`;
-      loggedOutControls.hidden = true;
-      loggedInControls.hidden = false;
-    } else {
-      authStateEl.textContent = 'Nicht eingeloggt – zum Speichern und Verwalten bitte einloggen oder registrieren.';
-      loggedOutControls.hidden = false;
-      loggedInControls.hidden = true;
-    }
-    if (adminPanelEl) {
-      adminPanelEl.hidden = !isAdminUser();
-    }
-  }
-
-  async function loadAdminDashboard() {
-    if (!adminPanelEl) return;
-    if (!isAdminUser()) {
-      adminPanelEl.hidden = true;
+    if (!currentUser) {
+      authStateEl.textContent = 'Nicht eingeloggt';
       return;
     }
-
-    adminPanelEl.hidden = false;
-    try {
-      const res = await fetch('admin.php');
-      const data = await res.json();
-      if (!res.ok) {
-        setAdminStatus(data.error || 'Admin-Daten konnten nicht geladen werden.', true);
-        return;
-      }
-
-      const st = data.stats || {};
-      if (adminStatsEl) {
-        adminStatsEl.textContent =
-          `Benutzer: ${st.users ?? 0} • Karten: ${st.cards ?? 0} • Eingelöste Gutscheine: ${st.redeemed_gifts ?? 0} • ` +
-          `Integrität: ${st.integrity ?? 'ok'} • FK-Fehler: ${st.fk_violations ?? 0}`;
-      }
-
-      if (adminUsersListEl) {
-        adminUsersListEl.textContent = '';
-        for (const u of (data.users || [])) {
-          const li = document.createElement('li');
-          li.className = 'recent-item';
-
-          const info = document.createElement('div');
-          const t = document.createElement('div');
-          t.className = 'recent-title';
-          t.textContent = `${u.username} (#${u.id})`;
-          const m = document.createElement('div');
-          m.className = 'recent-meta';
-          m.textContent = `Rolle: ${u.role} • Karten: ${u.card_count}`;
-          info.appendChild(t);
-          info.appendChild(m);
-
-          const actions = document.createElement('div');
-          actions.className = 'recent-actions';
-          const roleBtn = document.createElement('button');
-          roleBtn.type = 'button';
-          roleBtn.className = 'btn-secondary';
-          roleBtn.textContent = u.role === 'admin' ? 'Auf User setzen' : 'Zum Admin machen';
-          roleBtn.addEventListener('click', async () => {
-            const nextRole = u.role === 'admin' ? 'user' : 'admin';
-            const r = await fetch('admin.php', {
-              method: 'POST',
-              headers: csrfHeaders({ 'Content-Type': 'application/json' }),
-              body: JSON.stringify({ action: 'set_user_role', user_id: Number(u.id), role: nextRole }),
-            });
-            const d = await r.json();
-            if (!r.ok) {
-              setAdminStatus(d.error || 'Rollenwechsel fehlgeschlagen.', true);
-              return;
-            }
-            setAdminStatus(`Rolle für ${u.username} auf ${nextRole} gesetzt.`);
-            await loadAdminDashboard();
-          });
-
-          actions.appendChild(roleBtn);
-          li.appendChild(info);
-          li.appendChild(actions);
-          adminUsersListEl.appendChild(li);
-        }
-      }
-
-      if (adminCardsListEl) {
-        adminCardsListEl.textContent = '';
-        for (const c of (data.cards || [])) {
-          const li = document.createElement('li');
-          li.className = 'recent-item';
-
-          const info = document.createElement('div');
-          const t = document.createElement('div');
-          t.className = 'recent-title';
-          t.textContent = `Karte ${c.id} (${c.recipient || '–'})`;
-          const m = document.createElement('div');
-          m.className = 'recent-meta';
-          m.textContent = `Owner: ${c.username || c.user_id} • Anlass: ${c.occasion} • Eingelöst: ${Number(c.redeemed) === 1 ? 'Ja' : 'Nein'}`;
-          info.appendChild(t);
-          info.appendChild(m);
-
-          const actions = document.createElement('div');
-          actions.className = 'recent-actions';
-
-          const editBtn = document.createElement('button');
-          editBtn.type = 'button';
-          editBtn.className = 'btn-secondary';
-          editBtn.textContent = 'In Editor laden';
-          editBtn.addEventListener('click', () => {
-            applyCardToEditor(c, { asDuplicate: false });
-            setEditingCard(c.id);
-            setAdminStatus(`Karte ${c.id} in den Editor geladen.`);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          });
-
-          const delBtn = document.createElement('button');
-          delBtn.type = 'button';
-          delBtn.className = 'btn-danger';
-          delBtn.textContent = 'Löschen';
-          delBtn.addEventListener('click', async () => {
-            const r = await fetch('admin.php', {
-              method: 'POST',
-              headers: csrfHeaders({ 'Content-Type': 'application/json' }),
-              body: JSON.stringify({ action: 'delete_card', id: c.id }),
-            });
-            const d = await r.json();
-            if (!r.ok) {
-              setAdminStatus(d.error || 'Löschen fehlgeschlagen.', true);
-              return;
-            }
-            setAdminStatus(`Karte ${c.id} aus SQLite gelöscht.`);
-            await loadAdminDashboard();
-            await loadMyCards();
-          });
-
-          actions.appendChild(editBtn);
-          actions.appendChild(delBtn);
-          li.appendChild(info);
-          li.appendChild(actions);
-          adminCardsListEl.appendChild(li);
-        }
-      }
-    } catch {
-      setAdminStatus('Netzwerkfehler im Admin-Dashboard.', true);
-    }
+    const roleLabel = currentUser.role === 'admin' ? 'Admin (Vollzugriff)' : 'Benutzer';
+    const emailPart = currentUser.email ? ` • ${currentUser.email}` : '';
+    authStateEl.textContent = `Eingeloggt als ${currentUser.username} (${roleLabel}${emailPart})`;
   }
 
-  async function sendAuthAction(action) {
-    const username = authUsernameEl.value.trim();
-    const password = authPasswordEl.value;
-    setAuthStatus('');
-
-    try {
-      const res = await fetch('ks_auth.php', {
-        method: 'POST',
-        headers: csrfHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ action, username, password }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setAuthStatus(data.error || 'Aktion fehlgeschlagen.', true);
-        return;
-      }
-
-      currentUser = data.user || null;
-      authPasswordEl.value = '';
-      renderAuthUi();
-      setAuthStatus(currentUser ? `Willkommen, ${currentUser.username}!` : 'Ausgeloggt.');
-      await loadMyCards();
-      await loadAdminDashboard();
-    } catch {
-      setAuthStatus('Netzwerkfehler bei ks_auth.php.', true);
-    }
-  }
-
-  loginBtn.addEventListener('click', () => sendAuthAction('login'));
-  registerBtn.addEventListener('click', () => sendAuthAction('register'));
   logoutBtn.addEventListener('click', async () => {
     try {
       await fetch('ks_auth.php', {
@@ -300,14 +127,7 @@
         body: JSON.stringify({ action: 'logout' }),
       });
     } finally {
-      currentUser = null;
-      allUserCards = [];
-      currentCardRedeemed = false;
-      setEditingCard(null);
-      renderAuthUi();
-      setAuthStatus('Du wurdest ausgeloggt.');
-      renderFilteredCards();
-      renderPreview();
+      window.location.href = 'welcome.php';
     }
   });
 
@@ -347,10 +167,16 @@
     const giftCode = giftCodeEl.value.trim();
     const expiresAt = expiresAtEl.value.trim();
     const chosenTheme = themeEl && themeEl.value !== 'auto' ? themeEl.value : occasion;
+    const chosenFont = fontStyleEl ? fontStyleEl.value : 'sans';
+    const chosenFrame = frameStyleEl ? frameStyleEl.value : 'soft';
+    const customBadge = badgeTextEl ? badgeTextEl.value.trim() : '';
 
     stageEl.dataset.occasion = occasion;
     stageEl.dataset.theme = chosenTheme;
-    badgeEl.textContent = labels[occasion];
+    stageEl.dataset.font = chosenFont;
+    stageEl.dataset.frame = chosenFrame;
+
+    badgeEl.textContent = customBadge || labels[occasion];
     previewRecipientEl.textContent = recipient;
     previewMessageEl.textContent = message;
     previewSenderEl.textContent = `Von ${sender}`;
@@ -391,6 +217,11 @@
 
     occasionEl.value = c.occasion || 'greeting';
     if (themeEl) themeEl.value = c.theme || 'auto';
+    if (fontStyleEl) fontStyleEl.value = c.font_style || 'sans';
+    if (frameStyleEl) frameStyleEl.value = c.frame_style || 'soft';
+    if (badgeTextEl) badgeTextEl.value = c.badge_text || '';
+    if (effectStyleEl) effectStyleEl.value = c.effect_style || 'particles';
+    if (isFavoriteEl) isFavoriteEl.checked = asDuplicate ? false : Number(c.is_favorite || 0) === 1;
     recipientEl.value = c.recipient || '';
     senderEl.value = c.sender || '';
     messageEl.value = c.message || '';
@@ -405,14 +236,6 @@
   function renderFilteredCards() {
     recentListEl.textContent = '';
 
-    if (!currentUser) {
-      const info = document.createElement('li');
-      info.className = 'recent-meta';
-      info.textContent = 'Logge dich oben ein, um deine eigenen Karten zu sehen, zu bearbeiten und zu löschen.';
-      recentListEl.appendChild(info);
-      return;
-    }
-
     const query = (filterQueryEl ? filterQueryEl.value : '').trim().toLowerCase();
     const selectedOccasion = filterOccasionEl ? filterOccasionEl.value : 'all';
     const selectedRedeemed = filterRedeemedEl ? filterRedeemedEl.value : 'all';
@@ -424,7 +247,7 @@
       if (selectedRedeemed === 'redeemed' && (!hasGift || !isRedeemed)) return false;
       if (selectedRedeemed === 'open' && (!hasGift || isRedeemed)) return false;
       if (!query) return true;
-      const haystack = [item.id, item.recipient, item.sender, item.occasion, item.gift_code]
+      const haystack = [item.id, item.recipient, item.sender, item.occasion, item.gift_code, item.owner_username]
         .filter(Boolean)
         .join(' ')
         .toLowerCase();
@@ -435,7 +258,7 @@
       const empty = document.createElement('li');
       empty.className = 'recent-meta';
       empty.textContent = allUserCards.length === 0
-        ? 'Du hast noch keine Karten gespeichert.'
+        ? 'Noch keine Karten gespeichert.'
         : 'Keine Karten passend zum Filter gefunden.';
       recentListEl.appendChild(empty);
       return;
@@ -443,17 +266,19 @@
 
     for (const item of filtered) {
       const isRedeemed = Number(item.redeemed || 0) === 1;
+      const isFav = Number(item.is_favorite || 0) === 1;
       const li = document.createElement('li');
       li.className = 'recent-item';
 
       const info = document.createElement('div');
       const title = document.createElement('div');
       title.className = 'recent-title';
-      title.textContent = `${labels[item.occasion] || labels.greeting} für ${item.recipient || 'Unbekannt'}`;
+      title.textContent = `${isFav ? '★ ' : ''}${labels[item.occasion] || labels.greeting} für ${item.recipient || 'Unbekannt'}`;
 
       const meta = document.createElement('div');
       meta.className = 'recent-meta';
       const parts = [`ID: ${item.id}`];
+      if (isAdminUser() && item.owner_username) parts.push(`User: ${item.owner_username}`);
       if (item.sender) parts.push(`Von: ${item.sender}`);
       if (item.expires_at) parts.push(`Bis: ${item.expires_at}`);
       if (item.gift_code) parts.push(`${item.gift_code} (${isRedeemed ? 'Eingelöst' : 'Offen'})`);
@@ -482,6 +307,32 @@
         window.scrollTo({ top: 0, behavior: 'smooth' });
       });
 
+      if (item.gift_code) {
+        const redeemBtn = document.createElement('button');
+        redeemBtn.type = 'button';
+        redeemBtn.className = 'btn-secondary';
+        redeemBtn.textContent = isRedeemed ? 'Als offen markieren' : 'Einlösen';
+        redeemBtn.addEventListener('click', async () => {
+          const r = await fetch(`api.php?id=${encodeURIComponent(item.id)}`, {
+            method: 'PUT',
+            headers: csrfHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ redeemed: isRedeemed ? 0 : 1 }),
+          });
+          const d = await r.json();
+          if (!r.ok) {
+            setStatus(d.error || 'Statuswechsel fehlgeschlagen.', true);
+            return;
+          }
+          if (editingCardId === item.id) {
+            currentCardRedeemed = !isRedeemed;
+            renderPreview();
+          }
+          setStatus(`Gutschein-Status für ${item.id} aktualisiert.`);
+          await loadMyCards();
+        });
+        actions.appendChild(redeemBtn);
+      }
+
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'btn-danger';
@@ -499,7 +350,6 @@
         if (editingCardId === item.id) setEditingCard(null);
         setStatus(`Karte ${item.id} gelöscht.`);
         await loadMyCards();
-        await loadAdminDashboard();
       });
 
       actions.appendChild(editBtn);
@@ -517,7 +367,8 @@
       return;
     }
     try {
-      const res = await fetch('api.php?mine=1');
+      const url = isAdminUser() ? 'api.php?mine=1&all=1' : 'api.php?mine=1';
+      const res = await fetch(url);
       const data = await res.json();
       if (res.ok && Array.isArray(data.cards)) {
         allUserCards = data.cards;
@@ -528,6 +379,19 @@
     }
   }
 
+  if (exportJsonBtn) {
+    exportJsonBtn.addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(allUserCards, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `kartenstudio-export-${getTodayIso()}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setStatus(`${allUserCards.length} Karten als JSON exportiert.`);
+    });
+  }
+
   if (filterQueryEl) filterQueryEl.addEventListener('input', renderFilteredCards);
   if (filterOccasionEl) filterOccasionEl.addEventListener('change', renderFilteredCards);
   if (filterRedeemedEl) filterRedeemedEl.addEventListener('change', renderFilteredCards);
@@ -536,7 +400,7 @@
     giftCoverEl.classList.add('revealed');
   });
 
-  [occasionEl, recipientEl, senderEl, messageEl, giftCodeEl, themeEl, expiresAtEl].forEach((el) => {
+  [occasionEl, recipientEl, senderEl, messageEl, giftCodeEl, themeEl, fontStyleEl, frameStyleEl, badgeTextEl, effectStyleEl, expiresAtEl].forEach((el) => {
     if (!el) return;
     el.addEventListener('input', () => {
       if (el === giftCodeEl) {
@@ -551,20 +415,24 @@
     });
   });
 
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const isUpdate = Boolean(editingCardId);
+  async function saveCard(forceNewCopy = false) {
+    const isUpdate = Boolean(editingCardId) && !forceNewCopy;
     setStatus(isUpdate ? 'Speichere Änderungen...' : 'Speichere Karte...');
 
     const payload = {
       occasion: occasionEl.value,
       theme: themeEl ? themeEl.value : 'auto',
+      font_style: fontStyleEl ? fontStyleEl.value : 'sans',
+      frame_style: frameStyleEl ? frameStyleEl.value : 'soft',
+      effect_style: effectStyleEl ? effectStyleEl.value : 'particles',
+      badge_text: badgeTextEl ? badgeTextEl.value.trim() : '',
+      is_favorite: isFavoriteEl && isFavoriteEl.checked ? 1 : 0,
       recipient: recipientEl.value.trim(),
       sender: senderEl.value.trim(),
       message: messageEl.value.trim(),
       gift_code: giftCodeEl.value.trim(),
       expires_at: expiresAtEl.value.trim() || null,
-      redeemed: currentCardRedeemed ? 1 : 0,
+      redeemed: forceNewCopy ? 0 : (currentCardRedeemed ? 1 : 0),
     };
 
     try {
@@ -589,15 +457,28 @@
       shareBox.classList.add('visible');
       setStatus(isUpdate ? `Karte ${card.id} aktualisiert.` : `Karte gespeichert (ID: ${card.id}).`);
       await loadMyCards();
-      await loadAdminDashboard();
     } catch {
       setStatus('Netzwerkfehler beim Speichern.', true);
     }
+  }
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    await saveCard(false);
   });
+
+  if (duplicateBtn) {
+    duplicateBtn.addEventListener('click', async () => {
+      await saveCard(true);
+    });
+  }
 
   newCardBtn.addEventListener('click', () => {
     form.reset();
     if (themeEl) themeEl.value = 'auto';
+    if (fontStyleEl) fontStyleEl.value = 'sans';
+    if (frameStyleEl) frameStyleEl.value = 'soft';
+    if (effectStyleEl) effectStyleEl.value = 'particles';
     setEditingCard(null);
     currentCardRedeemed = false;
     giftCoverEl.classList.remove('revealed');
@@ -647,19 +528,23 @@
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = stageEl.dataset.occasion === 'christmas'
-      ? 'rgba(255, 255, 255, 0.75)'
-      : 'rgba(255, 240, 175, 0.45)';
 
-    for (const d of dots) {
-      d.y += d.speed;
-      d.x += d.drift;
-      if (d.y > 105) { d.y = -5; d.x = (d.x + 31) % 100; }
-      if (d.x > 102) d.x = -2;
-      if (d.x < -2) d.x = 102;
-      ctx.beginPath();
-      ctx.arc((d.x / 100) * w, (d.y / 100) * h, d.r, 0, Math.PI * 2);
-      ctx.fill();
+    const effect = effectStyleEl ? effectStyleEl.value : 'particles';
+    if (effect !== 'none') {
+      ctx.fillStyle = stageEl.dataset.occasion === 'christmas' || effect === 'stars'
+        ? 'rgba(255, 255, 255, 0.78)'
+        : 'rgba(255, 240, 175, 0.45)';
+
+      for (const d of dots) {
+        d.y += d.speed;
+        d.x += d.drift;
+        if (d.y > 105) { d.y = -5; d.x = (d.x + 31) % 100; }
+        if (d.x > 102) d.x = -2;
+        if (d.x < -2) d.x = 102;
+        ctx.beginPath();
+        ctx.arc((d.x / 100) * w, (d.y / 100) * h, d.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
     requestAnimationFrame(tick);
   }
@@ -677,5 +562,4 @@
   renderTemplates();
   renderPreview();
   loadMyCards();
-  loadAdminDashboard();
 })();
