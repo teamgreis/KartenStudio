@@ -2,14 +2,26 @@
 
 declare(strict_types=1);
 
+require_once dirname(__DIR__) . '/src/Database.php';
+require_once dirname(__DIR__) . '/src/Auth.php';
 require_once dirname(__DIR__) . '/src/CardStore.php';
 
-$store = new CardStore(dirname(__DIR__) . '/storage/cards.sqlite');
+session_start();
+
+$pdo = Database::connect();
+$auth = new Auth($pdo);
+$store = new CardStore($pdo);
+
+$currentUser = $auth->currentUser();
 $cardId = $_GET['id'] ?? null;
 $initialCard = is_string($cardId) && $cardId !== '' ? $store->find($cardId) : null;
 
 $initialJson = json_encode(
     $initialCard,
+    JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR
+);
+$userJson = json_encode(
+    $currentUser,
     JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_THROW_ON_ERROR
 );
 ?>
@@ -18,7 +30,7 @@ $initialJson = json_encode(
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KartenStudio – Digitale Karten mit PHP 8.6</title>
+  <title>KartenStudio – PHP 8.6 + MySQL/MariaDB + Benutzerkonten</title>
   <style>
     :root {
       --bg: #0f1219;
@@ -67,6 +79,26 @@ $initialJson = json_encode(
       border-radius: var(--radius);
       padding: 20px;
       box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+    }
+
+    .auth-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .auth-forms {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .auth-forms input {
+      width: auto;
+      min-width: 150px;
     }
 
     h1 {
@@ -323,7 +355,7 @@ $initialJson = json_encode(
       overflow-wrap: anywhere;
     }
 
-    /* Letzte Karten */
+    /* Meine Karten */
     .recent-list {
       list-style: none;
       margin: 0;
@@ -371,6 +403,7 @@ $initialJson = json_encode(
         max-width: 100%;
         padding: 0;
       }
+      #auth-panel,
       #editor-panel,
       #recent-panel,
       #particles,
@@ -393,9 +426,30 @@ $initialJson = json_encode(
 </head>
 <body>
   <main class="app">
+    <section id="auth-panel" class="panel full-span">
+      <div class="auth-bar">
+        <div>
+          <h2 style="margin:0 0 4px;">Benutzerkonto</h2>
+          <div id="auth-state" class="recent-meta">Nicht eingeloggt</div>
+        </div>
+
+        <div id="logged-out-controls" class="auth-forms">
+          <input id="auth-username" type="text" maxlength="32" placeholder="Benutzername" aria-label="Benutzername" />
+          <input id="auth-password" type="password" maxlength="128" placeholder="Passwort" aria-label="Passwort" />
+          <button type="button" id="login-btn" class="btn-primary">Login</button>
+          <button type="button" id="register-btn" class="btn-secondary">Registrieren</button>
+        </div>
+
+        <div id="logged-in-controls" class="auth-forms" hidden>
+          <button type="button" id="logout-btn" class="btn-secondary">Logout</button>
+        </div>
+      </div>
+      <div id="auth-status" class="status" role="status"></div>
+    </section>
+
     <section id="editor-panel" class="panel">
       <h1>KartenStudio</h1>
-      <p class="sub">Erstelle eine Karte und speichere sie direkt auf deinem Server (PHP 8.6 + SQLite).</p>
+      <p class="sub">Alle Karten und Konten liegen in deiner MySQL/MariaDB-Datenbank (über phpMyAdmin sichtbar).</p>
 
       <form id="card-form">
         <div class="field">
@@ -431,30 +485,24 @@ $initialJson = json_encode(
             <input id="gift_code" name="gift_code" type="text" maxlength="40" placeholder="z. B. FREIER-EINTRITT-2026" />
           </div>
           <div class="field">
-            <label for="delete_pin">Optionaler Lösch-PIN (4–20 Zeichen)</label>
-            <input id="delete_pin" name="delete_pin" type="password" maxlength="20" placeholder="Schützt vor fremdem Löschen" />
-          </div>
-        </div>
-
-        <div class="row">
-          <div class="field">
-            <label for="theme">Farb-Preset</label>
-            <select id="theme" name="theme">
-              <option value="auto">Passend zum Anlass</option>
-              <option value="ocean">Ozeanblau</option>
-              <option value="sunset">Sonnenuntergang</option>
-              <option value="forest">Tannengrün</option>
-              <option value="berry">Beere & Nacht</option>
-            </select>
-          </div>
-          <div class="field">
             <label for="expires_at">Ablaufdatum (optional)</label>
             <input id="expires_at" name="expires_at" type="date" />
           </div>
         </div>
 
+        <div class="field">
+          <label for="theme">Farb-Preset</label>
+          <select id="theme" name="theme">
+            <option value="auto">Passend zum Anlass</option>
+            <option value="ocean">Ozeanblau</option>
+            <option value="sunset">Sonnenuntergang</option>
+            <option value="forest">Tannengrün</option>
+            <option value="berry">Beere & Nacht</option>
+          </select>
+        </div>
+
         <div class="actions">
-          <button type="submit" class="btn-primary">Auf Server speichern</button>
+          <button type="submit" class="btn-primary">In Datenbank speichern</button>
           <button type="button" id="new-card-btn" class="btn-secondary">Neue Karte</button>
           <button type="button" id="print-btn" class="btn-secondary">Drucken / PDF</button>
         </div>
@@ -475,7 +523,7 @@ $initialJson = json_encode(
         <div class="card-content">
           <div id="badge" class="badge">Grußkarte</div>
           <h2 id="preview-recipient" class="recipient">Für dich</h2>
-          <p id="preview-message" class="message">Eine kleine digitale Karte, die direkt auf dem Server gespeichert werden kann.</p>
+          <p id="preview-message" class="message">Eine kleine digitale Karte, die direkt in deiner MySQL/MariaDB-Datenbank gespeichert wird.</p>
 
           <div id="gift-wrap" class="gift-wrap" hidden>
             <span id="preview-gift"></span>
@@ -490,13 +538,14 @@ $initialJson = json_encode(
     </section>
 
     <section id="recent-panel" class="panel full-span">
-      <h2>Zuletzt gespeicherte Karten</h2>
+      <h2>Meine gespeicherten Karten</h2>
       <ul id="recent-list" class="recent-list"></ul>
     </section>
   </main>
 
   <script>
     window.INITIAL_CARD = <?= $initialJson ?>;
+    window.INITIAL_USER = <?= $userJson ?>;
   </script>
   <script src="app.js"></script>
 </body>

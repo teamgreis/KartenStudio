@@ -1,4 +1,14 @@
 (() => {
+  const authStateEl = document.getElementById('auth-state');
+  const authStatusEl = document.getElementById('auth-status');
+  const loggedOutControls = document.getElementById('logged-out-controls');
+  const loggedInControls = document.getElementById('logged-in-controls');
+  const authUsernameEl = document.getElementById('auth-username');
+  const authPasswordEl = document.getElementById('auth-password');
+  const loginBtn = document.getElementById('login-btn');
+  const registerBtn = document.getElementById('register-btn');
+  const logoutBtn = document.getElementById('logout-btn');
+
   const form = document.getElementById('card-form');
   const occasionEl = document.getElementById('occasion');
   const recipientEl = document.getElementById('recipient');
@@ -6,7 +16,6 @@
   const messageEl = document.getElementById('message');
   const templateBarEl = document.getElementById('template-bar');
   const giftCodeEl = document.getElementById('gift_code');
-  const deletePinEl = document.getElementById('delete_pin');
   const themeEl = document.getElementById('theme');
   const expiresAtEl = document.getElementById('expires_at');
   const newCardBtn = document.getElementById('new-card-btn');
@@ -27,6 +36,8 @@
   const previewGiftEl = document.getElementById('preview-gift');
   const giftCoverEl = document.getElementById('gift-cover');
   const expiryNoteEl = document.getElementById('expiry-note');
+
+  let currentUser = window.INITIAL_USER && typeof window.INITIAL_USER === 'object' ? window.INITIAL_USER : null;
 
   const labels = {
     greeting: 'Grußkarte',
@@ -58,6 +69,67 @@
     statusEl.textContent = text;
     statusEl.classList.toggle('error', isError);
   }
+
+  function setAuthStatus(text, isError = false) {
+    authStatusEl.textContent = text;
+    authStatusEl.classList.toggle('error', isError);
+  }
+
+  function renderAuthUi() {
+    if (currentUser) {
+      authStateEl.textContent = `Eingeloggt als ${currentUser.username} (ID #${currentUser.id})`;
+      loggedOutControls.hidden = true;
+      loggedInControls.hidden = false;
+    } else {
+      authStateEl.textContent = 'Nicht eingeloggt – zum Speichern und Verwalten bitte einloggen oder registrieren.';
+      loggedOutControls.hidden = false;
+      loggedInControls.hidden = true;
+    }
+  }
+
+  async function sendAuthAction(action) {
+    const username = authUsernameEl.value.trim();
+    const password = authPasswordEl.value;
+    setAuthStatus('');
+
+    try {
+      const res = await fetch('auth.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, username, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAuthStatus(data.error || 'Aktion fehlgeschlagen.', true);
+        return;
+      }
+
+      currentUser = data.user || null;
+      authPasswordEl.value = '';
+      renderAuthUi();
+      setAuthStatus(currentUser ? `Willkommen, ${currentUser.username}!` : 'Ausgeloggt.');
+      await loadMyCards();
+    } catch {
+      setAuthStatus('Netzwerkfehler bei auth.php.', true);
+    }
+  }
+
+  loginBtn.addEventListener('click', () => sendAuthAction('login'));
+  registerBtn.addEventListener('click', () => sendAuthAction('register'));
+  logoutBtn.addEventListener('click', async () => {
+    try {
+      await fetch('auth.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'logout' }),
+      });
+    } finally {
+      currentUser = null;
+      renderAuthUi();
+      setAuthStatus('Du wurdest ausgeloggt.');
+      await loadMyCards();
+    }
+  });
 
   function getTodayIso() {
     const now = new Date();
@@ -125,19 +197,28 @@
     }
   }
 
-  async function loadRecentCards() {
+  async function loadMyCards() {
+    recentListEl.textContent = '';
+
+    if (!currentUser) {
+      const info = document.createElement('li');
+      info.className = 'recent-meta';
+      info.textContent = 'Logge dich oben ein, um deine eigenen Karten zu sehen und zu löschen.';
+      recentListEl.appendChild(info);
+      return;
+    }
+
     try {
-      const res = await fetch('api.php?recent=1');
+      const res = await fetch('api.php?mine=1');
       const data = await res.json();
       if (!res.ok || !Array.isArray(data.cards)) {
         return;
       }
 
-      recentListEl.textContent = '';
       if (data.cards.length === 0) {
         const empty = document.createElement('li');
         empty.className = 'recent-meta';
-        empty.textContent = 'Noch keine Karten gespeichert.';
+        empty.textContent = 'Du hast noch keine Karten gespeichert.';
         recentListEl.appendChild(empty);
         return;
       }
@@ -157,7 +238,6 @@
         const parts = [`ID: ${item.id}`];
         if (item.sender) parts.push(`Von: ${item.sender}`);
         if (item.expires_at) parts.push(`Bis: ${item.expires_at}`);
-        if (item.has_delete_pin) parts.push('PIN-geschützt');
         meta.textContent = parts.join(' • ');
 
         info.appendChild(title);
@@ -181,23 +261,10 @@
         delBtn.className = 'btn-danger';
         delBtn.textContent = 'Löschen';
         delBtn.addEventListener('click', async () => {
-          let pin = null;
-          if (item.has_delete_pin) {
-            const entered = window.prompt('Diese Karte ist mit einem Lösch-PIN geschützt. Bitte PIN eingeben:');
-            if (entered === null) {
-              return;
-            }
-            pin = entered;
-          }
-
           try {
-            const options = { method: 'DELETE' };
-            if (pin !== null) {
-              options.headers = { 'Content-Type': 'application/json' };
-              options.body = JSON.stringify({ pin });
-            }
-
-            const delRes = await fetch(`api.php?id=${encodeURIComponent(item.id)}`, options);
+            const delRes = await fetch(`api.php?id=${encodeURIComponent(item.id)}`, {
+              method: 'DELETE',
+            });
             const delData = await delRes.json();
             if (!delRes.ok || !delData.deleted) {
               setStatus(delData.error || 'Löschen fehlgeschlagen.', true);
@@ -212,7 +279,7 @@
             }
 
             setStatus(`Karte ${item.id} gelöscht.`);
-            await loadRecentCards();
+            await loadMyCards();
           } catch {
             setStatus('Netzwerkfehler beim Löschen.', true);
           }
@@ -226,7 +293,7 @@
         recentListEl.appendChild(li);
       }
     } catch {
-      // Ignorieren, falls beim initialen Laden kurz ein Netzwerkfehler auftritt
+      // Ignorieren bei kurzem Netzwerkfehler
     }
   }
 
@@ -252,15 +319,15 @@
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    setStatus('Speichere Karte auf dem Server...');
+    setStatus('Speichere Karte in der Datenbank...');
 
     const payload = {
       occasion: occasionEl.value,
+      theme: themeEl ? themeEl.value : 'auto',
       recipient: recipientEl.value.trim(),
       sender: senderEl.value.trim(),
       message: messageEl.value.trim(),
       gift_code: giftCodeEl.value.trim(),
-      delete_pin: deletePinEl ? deletePinEl.value.trim() || null : null,
       expires_at: expiresAtEl.value.trim() || null,
     };
 
@@ -278,16 +345,14 @@
       }
 
       const card = data.card;
-      if (deletePinEl) deletePinEl.value = '';
-
       const url = new URL(window.location.href);
       url.searchParams.set('id', card.id);
       window.history.replaceState({}, '', url.toString());
 
       shareUrlEl.value = url.toString();
       shareBox.classList.add('visible');
-      setStatus(`Karte gespeichert (ID: ${card.id}).`);
-      await loadRecentCards();
+      setStatus(`Karte in Datenbank gespeichert (ID: ${card.id}).`);
+      await loadMyCards();
     } catch {
       setStatus('Netzwerkfehler beim Verbinden mit api.php.', true);
     }
@@ -376,6 +441,7 @@
   if (window.INITIAL_CARD && typeof window.INITIAL_CARD === 'object') {
     const c = window.INITIAL_CARD;
     occasionEl.value = c.occasion || 'greeting';
+    if (themeEl) themeEl.value = c.theme || 'auto';
     recipientEl.value = c.recipient || '';
     senderEl.value = c.sender || '';
     messageEl.value = c.message || '';
@@ -386,10 +452,11 @@
     url.searchParams.set('id', c.id);
     shareUrlEl.value = url.toString();
     shareBox.classList.add('visible');
-    setStatus(`Gespeicherte Karte geladen (ID: ${c.id}).`);
+    setStatus(`Gespeicherte Karte aus Datenbank geladen (ID: ${c.id}).`);
   }
 
+  renderAuthUi();
   renderTemplates();
   renderPreview();
-  loadRecentCards();
+  loadMyCards();
 })();
