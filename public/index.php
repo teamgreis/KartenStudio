@@ -129,6 +129,7 @@ $userJson = json_encode(
     }
 
     input[type="text"],
+    input[type="search"],
     input[type="password"],
     input[type="date"],
     select,
@@ -354,6 +355,17 @@ $userJson = json_encode(
       overflow-wrap: anywhere;
     }
 
+    .filter-row {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    @media (max-width: 600px) {
+      .filter-row { grid-template-columns: 1fr; }
+    }
+
     .recent-list {
       list-style: none;
       margin: 0;
@@ -537,6 +549,16 @@ $userJson = json_encode(
 
     <section id="recent-panel" class="panel full-span">
       <h2>Meine gespeicherten Karten</h2>
+      <div class="filter-row">
+        <input id="filter-query" type="search" placeholder="Suche nach Empfänger, Absender oder ID..." aria-label="Karten durchsuchen" />
+        <select id="filter-occasion" aria-label="Nach Anlass filtern">
+          <option value="all">Alle Anlässe</option>
+          <option value="greeting">Grußkarte</option>
+          <option value="christmas">Weihnachtskarte</option>
+          <option value="birthday">Geburtstagskarte</option>
+          <option value="gift">Geschenk- / Gutscheinkarte</option>
+        </select>
+      </div>
       <ul id="recent-list" class="recent-list"></ul>
     </section>
   </main>

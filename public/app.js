@@ -25,6 +25,8 @@
   const statusEl = document.getElementById('status');
   const shareBox = document.getElementById('share-box');
   const shareUrlEl = document.getElementById('share-url');
+  const filterQueryEl = document.getElementById('filter-query');
+  const filterOccasionEl = document.getElementById('filter-occasion');
   const recentListEl = document.getElementById('recent-list');
 
   const stageEl = document.getElementById('stage');
@@ -38,6 +40,7 @@
   const expiryNoteEl = document.getElementById('expiry-note');
 
   let currentUser = window.INITIAL_USER && typeof window.INITIAL_USER === 'object' ? window.INITIAL_USER : null;
+  let allUserCards = [];
 
   const labels = {
     greeting: 'Grußkarte',
@@ -125,9 +128,10 @@
       });
     } finally {
       currentUser = null;
+      allUserCards = [];
       renderAuthUi();
       setAuthStatus('Du wurdest ausgeloggt.');
-      await loadMyCards();
+      renderFilteredCards();
     }
   });
 
@@ -197,14 +201,119 @@
     }
   }
 
-  async function loadMyCards() {
+  function renderFilteredCards() {
     recentListEl.textContent = '';
 
     if (!currentUser) {
       const info = document.createElement('li');
       info.className = 'recent-meta';
-      info.textContent = 'Logge dich oben ein, um deine eigenen Karten zu sehen und zu löschen.';
+      info.textContent = 'Logge dich oben ein, um deine eigenen Karten zu sehen, zu filtern und zu löschen.';
       recentListEl.appendChild(info);
+      return;
+    }
+
+    const query = (filterQueryEl ? filterQueryEl.value : '').trim().toLowerCase();
+    const selectedOccasion = filterOccasionEl ? filterOccasionEl.value : 'all';
+
+    const filtered = allUserCards.filter((item) => {
+      if (selectedOccasion !== 'all' && item.occasion !== selectedOccasion) {
+        return false;
+      }
+      if (!query) {
+        return true;
+      }
+      const haystack = [item.id, item.recipient, item.sender, item.occasion]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(query);
+    });
+
+    if (filtered.length === 0) {
+      const empty = document.createElement('li');
+      empty.className = 'recent-meta';
+      empty.textContent = allUserCards.length === 0
+        ? 'Du hast noch keine Karten gespeichert.'
+        : 'Keine Karten passend zum Filter gefunden.';
+      recentListEl.appendChild(empty);
+      return;
+    }
+
+    for (const item of filtered) {
+      const li = document.createElement('li');
+      li.className = 'recent-item';
+
+      const info = document.createElement('div');
+      const title = document.createElement('div');
+      title.className = 'recent-title';
+      const occLabel = labels[item.occasion] || labels.greeting;
+      title.textContent = `${occLabel} für ${item.recipient || 'Unbekannt'}`;
+
+      const meta = document.createElement('div');
+      meta.className = 'recent-meta';
+      const parts = [`ID: ${item.id}`];
+      if (item.sender) parts.push(`Von: ${item.sender}`);
+      if (item.expires_at) parts.push(`Bis: ${item.expires_at}`);
+      meta.textContent = parts.join(' • ');
+
+      info.appendChild(title);
+      info.appendChild(meta);
+
+      const actions = document.createElement('div');
+      actions.className = 'recent-actions';
+
+      const openBtn = document.createElement('button');
+      openBtn.type = 'button';
+      openBtn.className = 'btn-secondary';
+      openBtn.textContent = 'Öffnen';
+      openBtn.addEventListener('click', () => {
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set('id', item.id);
+        window.location.href = nextUrl.toString();
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'btn-danger';
+      delBtn.textContent = 'Löschen';
+      delBtn.addEventListener('click', async () => {
+        try {
+          const delRes = await fetch(`api.php?id=${encodeURIComponent(item.id)}`, {
+            method: 'DELETE',
+          });
+          const delData = await delRes.json();
+          if (!delRes.ok || !delData.deleted) {
+            setStatus(delData.error || 'Löschen fehlgeschlagen.', true);
+            return;
+          }
+
+          const currentUrl = new URL(window.location.href);
+          if (currentUrl.searchParams.get('id') === item.id) {
+            currentUrl.searchParams.delete('id');
+            window.history.replaceState({}, '', currentUrl.toString());
+            shareBox.classList.remove('visible');
+          }
+
+          setStatus(`Karte ${item.id} gelöscht.`);
+          await loadMyCards();
+        } catch {
+          setStatus('Netzwerkfehler beim Löschen.', true);
+        }
+      });
+
+      actions.appendChild(openBtn);
+      actions.appendChild(delBtn);
+
+      li.appendChild(info);
+      li.appendChild(actions);
+      recentListEl.appendChild(li);
+    }
+  }
+
+  async function loadMyCards() {
+    if (!currentUser) {
+      allUserCards = [];
+      renderFilteredCards();
       return;
     }
 
@@ -215,86 +324,18 @@
         return;
       }
 
-      if (data.cards.length === 0) {
-        const empty = document.createElement('li');
-        empty.className = 'recent-meta';
-        empty.textContent = 'Du hast noch keine Karten gespeichert.';
-        recentListEl.appendChild(empty);
-        return;
-      }
-
-      for (const item of data.cards) {
-        const li = document.createElement('li');
-        li.className = 'recent-item';
-
-        const info = document.createElement('div');
-        const title = document.createElement('div');
-        title.className = 'recent-title';
-        const occLabel = labels[item.occasion] || labels.greeting;
-        title.textContent = `${occLabel} für ${item.recipient || 'Unbekannt'}`;
-
-        const meta = document.createElement('div');
-        meta.className = 'recent-meta';
-        const parts = [`ID: ${item.id}`];
-        if (item.sender) parts.push(`Von: ${item.sender}`);
-        if (item.expires_at) parts.push(`Bis: ${item.expires_at}`);
-        meta.textContent = parts.join(' • ');
-
-        info.appendChild(title);
-        info.appendChild(meta);
-
-        const actions = document.createElement('div');
-        actions.className = 'recent-actions';
-
-        const openBtn = document.createElement('button');
-        openBtn.type = 'button';
-        openBtn.className = 'btn-secondary';
-        openBtn.textContent = 'Öffnen';
-        openBtn.addEventListener('click', () => {
-          const nextUrl = new URL(window.location.href);
-          nextUrl.searchParams.set('id', item.id);
-          window.location.href = nextUrl.toString();
-        });
-
-        const delBtn = document.createElement('button');
-        delBtn.type = 'button';
-        delBtn.className = 'btn-danger';
-        delBtn.textContent = 'Löschen';
-        delBtn.addEventListener('click', async () => {
-          try {
-            const delRes = await fetch(`api.php?id=${encodeURIComponent(item.id)}`, {
-              method: 'DELETE',
-            });
-            const delData = await delRes.json();
-            if (!delRes.ok || !delData.deleted) {
-              setStatus(delData.error || 'Löschen fehlgeschlagen.', true);
-              return;
-            }
-
-            const currentUrl = new URL(window.location.href);
-            if (currentUrl.searchParams.get('id') === item.id) {
-              currentUrl.searchParams.delete('id');
-              window.history.replaceState({}, '', currentUrl.toString());
-              shareBox.classList.remove('visible');
-            }
-
-            setStatus(`Karte ${item.id} gelöscht.`);
-            await loadMyCards();
-          } catch {
-            setStatus('Netzwerkfehler beim Löschen.', true);
-          }
-        });
-
-        actions.appendChild(openBtn);
-        actions.appendChild(delBtn);
-
-        li.appendChild(info);
-        li.appendChild(actions);
-        recentListEl.appendChild(li);
-      }
+      allUserCards = data.cards;
+      renderFilteredCards();
     } catch {
       // Ignorieren bei kurzem Netzwerkfehler
     }
+  }
+
+  if (filterQueryEl) {
+    filterQueryEl.addEventListener('input', renderFilteredCards);
+  }
+  if (filterOccasionEl) {
+    filterOccasionEl.addEventListener('change', renderFilteredCards);
   }
 
   giftCoverEl.addEventListener('click', () => {
