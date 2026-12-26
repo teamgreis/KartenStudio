@@ -344,6 +344,7 @@ $csrfJson = json_encode(
       <div id="auth-state" class="user-meta"></div>
 
       <div class="nav-group">
+        <a href="legal.php" class="hig-btn hig-btn-secondary">Impressum &amp; Datenschutz</a>
         <?php if ($isAdmin): ?>
           <a href="admin_dashboard.php" class="hig-btn hig-btn-primary">Admin-Dashboard</a>
         <?php endif; ?>
