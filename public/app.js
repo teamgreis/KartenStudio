@@ -4,7 +4,9 @@
   const recipientEl = document.getElementById('recipient');
   const senderEl = document.getElementById('sender');
   const messageEl = document.getElementById('message');
+  const templateBarEl = document.getElementById('template-bar');
   const giftCodeEl = document.getElementById('gift_code');
+  const deletePinEl = document.getElementById('delete_pin');
   const themeEl = document.getElementById('theme');
   const expiresAtEl = document.getElementById('expires_at');
   const newCardBtn = document.getElementById('new-card-btn');
@@ -33,6 +35,25 @@
     gift: 'Geschenk- / Gutscheinkarte',
   };
 
+  const templatesByOccasion = {
+    greeting: [
+      { title: 'Herzliche Grüße', text: 'Ich wollte dir einfach mal zwischendurch liebe Grüße da lassen und dir einen richtig entspannten Tag wünschen!' },
+      { title: 'Danke dir', text: 'Vielen Dank für deine Unterstützung und die gemeinsame Zeit – das bedeutet mir wirklich viel.' },
+    ],
+    christmas: [
+      { title: 'Frohe Festtage', text: 'Frohe Weihnachten und ein paar ruhige, gemütliche Tage im Kreis deiner Liebsten. Komm gut ins neue Jahr!' },
+      { title: 'Wintergruß', text: 'Lichterglanz, heiße Schokolade und entspannte Stunden – ich wünsche dir eine wunderbare Weihnachtszeit!' },
+    ],
+    birthday: [
+      { title: 'Alles Gute', text: 'Herzlichen Glückwunsch zum Geburtstag! Auf ein neues Lebensjahr voller guter Momente, Gesundheit und Freude.' },
+      { title: 'Lass dich feiern', text: 'Alles Liebe zum Geburtstag! Heute gehört der Tag ganz dir – genieße ihn in vollen Zügen.' },
+    ],
+    gift: [
+      { title: 'Kleiner Gutschein', text: 'Hier kommt eine kleine Überraschung für dich. Deck den Code auf und löse ihn ein, wann immer es passt!' },
+      { title: 'Zeit zusammen', text: 'Ein Gutschein für eine gemeinsame Aktion oder eine kleine Freude zwischendurch – viel Spaß damit!' },
+    ],
+  };
+
   function setStatus(text, isError = false) {
     statusEl.textContent = text;
     statusEl.classList.toggle('error', isError);
@@ -44,6 +65,26 @@
     const m = String(now.getMonth() + 1).padStart(2, '0');
     const d = String(now.getDate()).padStart(2, '0');
     return `${y}-${m}-${d}`;
+  }
+
+  function renderTemplates() {
+    if (!templateBarEl) return;
+    templateBarEl.textContent = '';
+
+    const occasion = occasionEl.value in templatesByOccasion ? occasionEl.value : 'greeting';
+    const items = templatesByOccasion[occasion];
+
+    for (const tpl of items) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'template-btn';
+      btn.textContent = `Vorlage: ${tpl.title}`;
+      btn.addEventListener('click', () => {
+        messageEl.value = tpl.text;
+        renderPreview();
+      });
+      templateBarEl.appendChild(btn);
+    }
   }
 
   function renderPreview() {
@@ -116,6 +157,7 @@
         const parts = [`ID: ${item.id}`];
         if (item.sender) parts.push(`Von: ${item.sender}`);
         if (item.expires_at) parts.push(`Bis: ${item.expires_at}`);
+        if (item.has_delete_pin) parts.push('PIN-geschützt');
         meta.textContent = parts.join(' • ');
 
         info.appendChild(title);
@@ -139,10 +181,23 @@
         delBtn.className = 'btn-danger';
         delBtn.textContent = 'Löschen';
         delBtn.addEventListener('click', async () => {
+          let pin = null;
+          if (item.has_delete_pin) {
+            const entered = window.prompt('Diese Karte ist mit einem Lösch-PIN geschützt. Bitte PIN eingeben:');
+            if (entered === null) {
+              return;
+            }
+            pin = entered;
+          }
+
           try {
-            const delRes = await fetch(`api.php?id=${encodeURIComponent(item.id)}`, {
-              method: 'DELETE',
-            });
+            const options = { method: 'DELETE' };
+            if (pin !== null) {
+              options.headers = { 'Content-Type': 'application/json' };
+              options.body = JSON.stringify({ pin });
+            }
+
+            const delRes = await fetch(`api.php?id=${encodeURIComponent(item.id)}`, options);
             const delData = await delRes.json();
             if (!delRes.ok || !delData.deleted) {
               setStatus(delData.error || 'Löschen fehlgeschlagen.', true);
@@ -187,7 +242,12 @@
       }
       renderPreview();
     });
-    el.addEventListener('change', renderPreview);
+    el.addEventListener('change', () => {
+      if (el === occasionEl) {
+        renderTemplates();
+      }
+      renderPreview();
+    });
   });
 
   form.addEventListener('submit', async (event) => {
@@ -200,6 +260,7 @@
       sender: senderEl.value.trim(),
       message: messageEl.value.trim(),
       gift_code: giftCodeEl.value.trim(),
+      delete_pin: deletePinEl ? deletePinEl.value.trim() || null : null,
       expires_at: expiresAtEl.value.trim() || null,
     };
 
@@ -217,6 +278,8 @@
       }
 
       const card = data.card;
+      if (deletePinEl) deletePinEl.value = '';
+
       const url = new URL(window.location.href);
       url.searchParams.set('id', card.id);
       window.history.replaceState({}, '', url.toString());
@@ -241,6 +304,7 @@
     const url = new URL(window.location.href);
     url.searchParams.delete('id');
     window.history.replaceState({}, '', url.toString());
+    renderTemplates();
     renderPreview();
   });
 
@@ -325,6 +389,7 @@
     setStatus(`Gespeicherte Karte geladen (ID: ${c.id}).`);
   }
 
+  renderTemplates();
   renderPreview();
   loadRecentCards();
 })();

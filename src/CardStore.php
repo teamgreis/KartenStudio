@@ -27,27 +27,35 @@ final class CardStore
                 message TEXT NOT NULL,
                 gift_code TEXT NOT NULL,
                 expires_at TEXT,
+                delete_pin_hash TEXT,
                 created_at TEXT NOT NULL
             )'
         );
 
-        $this->ensureExpiresAtColumn();
+        $this->ensureColumns();
     }
 
-    private function ensureExpiresAtColumn(): void
+    private function ensureColumns(): void
     {
         $columns = $this->pdo->query('PRAGMA table_info(cards)')->fetchAll();
+        $existing = [];
         foreach ($columns as $col) {
-            if (($col['name'] ?? '') === 'expires_at') {
-                return;
+            if (is_string($col['name'] ?? null)) {
+                $existing[$col['name']] = true;
             }
         }
-        $this->pdo->exec('ALTER TABLE cards ADD COLUMN expires_at TEXT');
+
+        if (!isset($existing['expires_at'])) {
+            $this->pdo->exec('ALTER TABLE cards ADD COLUMN expires_at TEXT');
+        }
+        if (!isset($existing['delete_pin_hash'])) {
+            $this->pdo->exec('ALTER TABLE cards ADD COLUMN delete_pin_hash TEXT');
+        }
     }
 
     /**
      * @param array<string, mixed> $input
-     * @return array<string, ?string>
+     * @return array<string, mixed>
      */
     public function create(array $input): array
     {
@@ -61,6 +69,7 @@ final class CardStore
         $message   = $this->cleanText($input['message'] ?? '', 600);
         $giftCode  = $this->cleanText($input['gift_code'] ?? '', 40);
         $expiresAt = $this->cleanDate($input['expires_at'] ?? null);
+        $pinHash   = $this->cleanPinHash($input['delete_pin'] ?? null);
 
         if ($recipient === '' || $message === '') {
             throw new \InvalidArgumentException('Empfänger und Nachricht dürfen nicht leer sein.');
@@ -70,35 +79,37 @@ final class CardStore
         $createdAt = (new \DateTimeImmutable())->format(\DateTimeInterface::ATOM);
 
         $stmt = $this->pdo->prepare(
-            'INSERT INTO cards (id, occasion, recipient, sender, message, gift_code, expires_at, created_at)
-             VALUES (:id, :occasion, :recipient, :sender, :message, :gift_code, :expires_at, :created_at)'
+            'INSERT INTO cards (id, occasion, recipient, sender, message, gift_code, expires_at, delete_pin_hash, created_at)
+             VALUES (:id, :occasion, :recipient, :sender, :message, :gift_code, :expires_at, :delete_pin_hash, :created_at)'
         );
 
         $stmt->execute([
-            ':id'         => $id,
-            ':occasion'   => $occasion,
-            ':recipient'  => $recipient,
-            ':sender'     => $sender,
-            ':message'    => $message,
-            ':gift_code'  => $giftCode,
-            ':expires_at' => $expiresAt,
-            ':created_at' => $createdAt,
+            ':id'              => $id,
+            ':occasion'        => $occasion,
+            ':recipient'       => $recipient,
+            ':sender'          => $sender,
+            ':message'         => $message,
+            ':gift_code'       => $giftCode,
+            ':expires_at'      => $expiresAt,
+            ':delete_pin_hash' => $pinHash,
+            ':created_at'      => $createdAt,
         ]);
 
         return [
-            'id'         => $id,
-            'occasion'   => $occasion,
-            'recipient'  => $recipient,
-            'sender'     => $sender,
-            'message'    => $message,
-            'gift_code'  => $giftCode,
-            'expires_at' => $expiresAt,
-            'created_at' => $createdAt,
+            'id'              => $id,
+            'occasion'        => $occasion,
+            'recipient'       => $recipient,
+            'sender'          => $sender,
+            'message'         => $message,
+            'gift_code'       => $giftCode,
+            'expires_at'      => $expiresAt,
+            'has_delete_pin'  => $pinHash !== null,
+            'created_at'      => $createdAt,
         ];
     }
 
     /**
-     * @return array<string, ?string>|null
+     * @return array<string, mixed>|null
      */
     public function find(string $id): ?array
     {
@@ -106,21 +117,34 @@ final class CardStore
             return null;
         }
 
-        $stmt = $this->pdo->prepare('SELECT * FROM cards WHERE id = :id LIMIT 1');
+        $stmt = $this->pdo->prepare(
+            'SELECT id, occasion, recipient, sender, message, gift_code, expires_at, delete_pin_hash, created_at
+             FROM cards
+             WHERE id = :id
+             LIMIT 1'
+        );
         $stmt->execute([':id' => $id]);
         $row = $stmt->fetch();
 
-        return $row !== false ? $row : null;
+        if ($row === false) {
+            return null;
+        }
+
+        $hasPin = is_string($row['delete_pin_hash'] ?? null) && $row['delete_pin_hash'] !== '';
+        unset($row['delete_pin_hash']);
+        $row['has_delete_pin'] = $hasPin;
+
+        return $row;
     }
 
     /**
-     * @return list<array<string, ?string>>
+     * @return list<array<string, mixed>>
      */
     public function recent(int $limit = 12): array
     {
         $limit = clamp($limit, min: 1, max: 50);
         $stmt = $this->pdo->prepare(
-            'SELECT id, occasion, recipient, sender, expires_at, created_at
+            'SELECT id, occasion, recipient, sender, expires_at, delete_pin_hash, created_at
              FROM cards
              ORDER BY created_at DESC
              LIMIT :limit'
@@ -128,19 +152,42 @@ final class CardStore
         $stmt->bindValue(':limit', $limit, \PDO::PARAM_INT);
         $stmt->execute();
 
-        return $stmt->fetchAll();
+        $rows = $stmt->fetchAll();
+        foreach ($rows as &$row) {
+            $hasPin = is_string($row['delete_pin_hash'] ?? null) && $row['delete_pin_hash'] !== '';
+            unset($row['delete_pin_hash']);
+            $row['has_delete_pin'] = $hasPin;
+        }
+        unset($row);
+
+        return $rows;
     }
 
-    public function delete(string $id): bool
+    public function delete(string $id, ?string $pin): bool
     {
         if (!preg_match('/^[a-f0-9]{10}$/', $id)) {
             return false;
         }
 
-        $stmt = $this->pdo->prepare('DELETE FROM cards WHERE id = :id');
+        $stmt = $this->pdo->prepare('SELECT delete_pin_hash FROM cards WHERE id = :id LIMIT 1');
         $stmt->execute([':id' => $id]);
+        $row = $stmt->fetch();
 
-        return $stmt->rowCount() > 0;
+        if ($row === false) {
+            return false;
+        }
+
+        $storedHash = $row['delete_pin_hash'] ?? null;
+        if (is_string($storedHash) && $storedHash !== '') {
+            if (!is_string($pin) || $pin === '' || !password_verify($pin, $storedHash)) {
+                throw new \InvalidArgumentException('Falscher oder fehlender Lösch-PIN.');
+            }
+        }
+
+        $del = $this->pdo->prepare('DELETE FROM cards WHERE id = :id');
+        $del->execute([':id' => $id]);
+
+        return $del->rowCount() > 0;
     }
 
     private function cleanText(mixed $value, int $maxLength): string
@@ -172,5 +219,26 @@ final class CardStore
         }
 
         return $trimmed;
+    }
+
+    private function cleanPinHash(mixed $value): ?string
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return null;
+        }
+        if (!preg_match('/^[A-Za-z0-9_-]{4,20}$/', $trimmed)) {
+            throw new \InvalidArgumentException('Lösch-PIN bitte mit 4 bis 20 Zeichen (Buchstaben, Zahlen, - oder _) angeben.');
+        }
+
+        $hash = password_hash($trimmed, PASSWORD_DEFAULT);
+        if (!is_string($hash)) {
+            throw new \RuntimeException('PIN konnte nicht gehasht werden.');
+        }
+
+        return $hash;
     }
 }

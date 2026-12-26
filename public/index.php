@@ -97,6 +97,7 @@ $initialJson = json_encode(
     }
 
     input[type="text"],
+    input[type="password"],
     input[type="date"],
     select,
     textarea {
@@ -122,6 +123,28 @@ $initialJson = json_encode(
 
     @media (max-width: 560px) {
       .row { grid-template-columns: 1fr; }
+    }
+
+    .template-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .template-btn {
+      background: var(--panel-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      font-weight: 500;
+    }
+
+    .template-btn:hover {
+      color: var(--text);
+      border-color: rgba(255, 255, 255, 0.25);
     }
 
     .actions {
@@ -306,7 +329,7 @@ $initialJson = json_encode(
       margin: 0;
       padding: 0;
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
       gap: 12px;
     }
 
@@ -399,11 +422,18 @@ $initialJson = json_encode(
         <div class="field">
           <label for="message">Nachricht</label>
           <textarea id="message" name="message" maxlength="600" placeholder="Schreibe deine persönliche Nachricht..." required></textarea>
+          <div id="template-bar" class="template-bar" aria-label="Text-Vorlagen"></div>
         </div>
 
-        <div class="field">
-          <label for="gift_code">Optionaler Gutschein- / Geschenkcode</label>
-          <input id="gift_code" name="gift_code" type="text" maxlength="40" placeholder="z. B. FREIER-EINTRITT-2026" />
+        <div class="row">
+          <div class="field">
+            <label for="gift_code">Optionaler Gutschein- / Geschenkcode</label>
+            <input id="gift_code" name="gift_code" type="text" maxlength="40" placeholder="z. B. FREIER-EINTRITT-2026" />
+          </div>
+          <div class="field">
+            <label for="delete_pin">Optionaler Lösch-PIN (4–20 Zeichen)</label>
+            <input id="delete_pin" name="delete_pin" type="password" maxlength="20" placeholder="Schützt vor fremdem Löschen" />
+          </div>
         </div>
 
         <div class="row">

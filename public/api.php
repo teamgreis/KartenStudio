@@ -53,9 +53,21 @@ try {
 
     if ($method === 'DELETE') {
         $id = $_GET['id'] ?? '';
-        if (!is_string($id) || !$store->delete($id)) {
+        $pin = null;
+
+        $raw = file_get_contents('php://input');
+        if (is_string($raw) && trim($raw) !== '') {
+            $body = json_decode($raw, true, 8, JSON_THROW_ON_ERROR);
+            if (is_array($body) && is_string($body['pin'] ?? null)) {
+                $pin = $body['pin'];
+            }
+        } elseif (is_string($_GET['pin'] ?? null)) {
+            $pin = $_GET['pin'];
+        }
+
+        if (!is_string($id) || !$store->delete($id, $pin)) {
             http_response_code(404);
-            echo json_encode(['error' => 'Karte konnte nicht gelöscht werden.']);
+            echo json_encode(['error' => 'Karte nicht gefunden oder konnte nicht gelöscht werden.']);
             exit;
         }
 
