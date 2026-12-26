@@ -30,7 +30,7 @@ $userJson = json_encode(
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>KartenStudio – Auto-DB + PHP 8.x + MySQL/MariaDB</title>
+  <title>KartenStudio – Digitale Karten mit PHP &amp; MySQL/MariaDB</title>
   <style>
     :root {
       --bg: #0f1219;
@@ -507,7 +507,7 @@ $userJson = json_encode(
             <option value="ocean">Ozeanblau</option>
             <option value="sunset">Sonnenuntergang</option>
             <option value="forest">Tannengrün</option>
-            <option value="berry">Beere & Nacht</option>
+            <option value="berry">Beere &amp; Nacht</option>
           </select>
         </div>
 
