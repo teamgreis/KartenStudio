@@ -28,6 +28,7 @@
   const shareUrlEl = document.getElementById('share-url');
   const filterQueryEl = document.getElementById('filter-query');
   const filterOccasionEl = document.getElementById('filter-occasion');
+  const filterRedeemedEl = document.getElementById('filter-redeemed');
   const recentListEl = document.getElementById('recent-list');
 
   const stageEl = document.getElementById('stage');
@@ -236,7 +237,9 @@
     }
   }
 
-  function applyCardToEditor(c) {
+  function applyCardToEditor(c, options = {}) {
+    const { asDuplicate = false } = options;
+
     occasionEl.value = c.occasion || 'greeting';
     if (themeEl) themeEl.value = c.theme || 'auto';
     recipientEl.value = c.recipient || '';
@@ -244,7 +247,7 @@
     messageEl.value = c.message || '';
     giftCodeEl.value = c.gift_code || '';
     expiresAtEl.value = c.expires_at || '';
-    currentCardRedeemed = Number(c.redeemed || 0) === 1;
+    currentCardRedeemed = asDuplicate ? false : Number(c.redeemed || 0) === 1;
     giftCoverEl.classList.remove('revealed');
     renderTemplates();
     renderPreview();
@@ -263,11 +266,23 @@
 
     const query = (filterQueryEl ? filterQueryEl.value : '').trim().toLowerCase();
     const selectedOccasion = filterOccasionEl ? filterOccasionEl.value : 'all';
+    const selectedRedeemed = filterRedeemedEl ? filterRedeemedEl.value : 'all';
 
     const filtered = allUserCards.filter((item) => {
       if (selectedOccasion !== 'all' && item.occasion !== selectedOccasion) {
         return false;
       }
+
+      const hasGift = Boolean(item.gift_code && String(item.gift_code).trim() !== '');
+      const isRedeemed = Number(item.redeemed || 0) === 1;
+
+      if (selectedRedeemed === 'redeemed' && (!hasGift || !isRedeemed)) {
+        return false;
+      }
+      if (selectedRedeemed === 'open' && (!hasGift || isRedeemed)) {
+        return false;
+      }
+
       if (!query) {
         return true;
       }
@@ -304,7 +319,7 @@
       const parts = [`ID: ${item.id}`];
       if (item.sender) parts.push(`Von: ${item.sender}`);
       if (item.expires_at) parts.push(`Bis: ${item.expires_at}`);
-      if (item.gift_code) parts.push(isRedeemed ? 'Eingelöst' : 'Offen');
+      if (item.gift_code) parts.push(`${item.gift_code} (${isRedeemed ? 'Eingelöst' : 'Offen'})`);
       meta.textContent = parts.join(' • ');
 
       info.appendChild(title);
@@ -364,7 +379,7 @@
             return;
           }
 
-          applyCardToEditor(data.card);
+          applyCardToEditor(data.card, { asDuplicate: false });
           setEditingCard(data.card.id);
 
           const url = new URL(window.location.href);
@@ -376,6 +391,34 @@
           window.scrollTo({ top: 0, behavior: 'smooth' });
         } catch {
           setStatus('Netzwerkfehler beim Laden der Karte.', true);
+        }
+      });
+
+      const dupBtn = document.createElement('button');
+      dupBtn.type = 'button';
+      dupBtn.className = 'btn-secondary';
+      dupBtn.textContent = 'Duplizieren';
+      dupBtn.addEventListener('click', async () => {
+        try {
+          const res = await fetch(`api.php?id=${encodeURIComponent(item.id)}`);
+          const data = await res.json();
+          if (!res.ok || !data.card) {
+            setStatus(data.error || 'Karte konnte nicht zum Duplizieren geladen werden.', true);
+            return;
+          }
+
+          applyCardToEditor(data.card, { asDuplicate: true });
+          setEditingCard(null);
+
+          const url = new URL(window.location.href);
+          url.searchParams.delete('id');
+          window.history.replaceState({}, '', url.toString());
+          shareBox.classList.remove('visible');
+          shareUrlEl.value = '';
+          setStatus(`Kopie von Karte ${item.id} im Editor geladen – klicke auf „In Datenbank speichern“ für eine neue ID.`);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } catch {
+          setStatus('Netzwerkfehler beim Duplizieren der Karte.', true);
         }
       });
 
@@ -425,6 +468,7 @@
       });
 
       actions.appendChild(editBtn);
+      actions.appendChild(dupBtn);
       actions.appendChild(openBtn);
       actions.appendChild(delBtn);
 
@@ -460,6 +504,9 @@
   }
   if (filterOccasionEl) {
     filterOccasionEl.addEventListener('change', renderFilteredCards);
+  }
+  if (filterRedeemedEl) {
+    filterRedeemedEl.addEventListener('change', renderFilteredCards);
   }
 
   giftCoverEl.addEventListener('click', () => {
@@ -622,7 +669,7 @@
 
   if (window.INITIAL_CARD && typeof window.INITIAL_CARD === 'object') {
     const c = window.INITIAL_CARD;
-    applyCardToEditor(c);
+    applyCardToEditor(c, { asDuplicate: false });
     if (currentUser && Number(c.user_id) === Number(currentUser.id)) {
       setEditingCard(c.id);
     }

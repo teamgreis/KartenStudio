@@ -363,12 +363,12 @@ $csrfJson = json_encode(
 
     .filter-row {
       display: grid;
-      grid-template-columns: 1.5fr 1fr;
+      grid-template-columns: 1.6fr 1fr 1fr;
       gap: 12px;
       margin-bottom: 14px;
     }
 
-    @media (max-width: 600px) {
+    @media (max-width: 720px) {
       .filter-row { grid-template-columns: 1fr; }
     }
 
@@ -405,6 +405,7 @@ $csrfJson = json_encode(
 
     .recent-actions {
       display: flex;
+      flex-wrap: wrap;
       gap: 8px;
       justify-content: flex-end;
     }
@@ -556,13 +557,18 @@ $csrfJson = json_encode(
     <section id="recent-panel" class="panel full-span">
       <h2>Meine gespeicherten Karten</h2>
       <div class="filter-row">
-        <input id="filter-query" type="search" placeholder="Suche nach Empfänger, Absender oder ID..." aria-label="Karten durchsuchen" />
+        <input id="filter-query" type="search" placeholder="Suche nach Empfänger, Absender, Code oder ID..." aria-label="Karten durchsuchen" />
         <select id="filter-occasion" aria-label="Nach Anlass filtern">
           <option value="all">Alle Anlässe</option>
           <option value="greeting">Grußkarte</option>
           <option value="christmas">Weihnachtskarte</option>
           <option value="birthday">Geburtstagskarte</option>
           <option value="gift">Geschenk- / Gutscheinkarte</option>
+        </select>
+        <select id="filter-redeemed" aria-label="Nach Gutschein-Status filtern">
+          <option value="all">Alle Gutschein-Status</option>
+          <option value="open">Offene Gutscheine</option>
+          <option value="redeemed">Eingelöste Gutscheine</option>
         </select>
       </div>
       <ul id="recent-list" class="recent-list"></ul>
