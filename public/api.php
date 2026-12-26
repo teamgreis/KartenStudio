@@ -69,6 +69,40 @@ try {
         exit;
     }
 
+    if ($method === 'PUT') {
+        if ($currentUser === null) {
+            http_response_code(401);
+            echo json_encode(['error' => 'Bitte zuerst einloggen, um eigene Karten zu bearbeiten.']);
+            exit;
+        }
+
+        $id = $_GET['id'] ?? '';
+        if (!is_string($id) || $id === '') {
+            http_response_code(400);
+            echo json_encode(['error' => 'Fehlende Karten-ID.']);
+            exit;
+        }
+
+        $raw = file_get_contents('php://input');
+        $data = json_decode($raw ?: '', true, 16, JSON_THROW_ON_ERROR);
+
+        if (!is_array($data)) {
+            http_response_code(400);
+            echo json_encode(['error' => 'Ungültige JSON-Daten.']);
+            exit;
+        }
+
+        $updated = $store->updateForUser($id, $data, (int) $currentUser['id']);
+        if ($updated === null) {
+            http_response_code(404);
+            echo json_encode(['error' => 'Karte nicht gefunden oder gehört nicht deinem Konto.']);
+            exit;
+        }
+
+        echo json_encode(['card' => $updated], JSON_THROW_ON_ERROR);
+        exit;
+    }
+
     if ($method === 'DELETE') {
         if ($currentUser === null) {
             http_response_code(401);

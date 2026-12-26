@@ -10,6 +10,7 @@
   const logoutBtn = document.getElementById('logout-btn');
 
   const form = document.getElementById('card-form');
+  const submitBtn = form ? form.querySelector('button[type="submit"]') : null;
   const occasionEl = document.getElementById('occasion');
   const recipientEl = document.getElementById('recipient');
   const senderEl = document.getElementById('sender');
@@ -41,6 +42,7 @@
 
   let currentUser = window.INITIAL_USER && typeof window.INITIAL_USER === 'object' ? window.INITIAL_USER : null;
   let allUserCards = [];
+  let editingCardId = null;
 
   const labels = {
     greeting: 'Grußkarte',
@@ -76,6 +78,16 @@
   function setAuthStatus(text, isError = false) {
     authStatusEl.textContent = text;
     authStatusEl.classList.toggle('error', isError);
+  }
+
+  function syncSubmitButtonLabel() {
+    if (!submitBtn) return;
+    submitBtn.textContent = editingCardId ? 'Änderungen speichern' : 'In Datenbank speichern';
+  }
+
+  function setEditingCard(cardId) {
+    editingCardId = cardId || null;
+    syncSubmitButtonLabel();
   }
 
   function renderAuthUi() {
@@ -129,6 +141,7 @@
     } finally {
       currentUser = null;
       allUserCards = [];
+      setEditingCard(null);
       renderAuthUi();
       setAuthStatus('Du wurdest ausgeloggt.');
       renderFilteredCards();
@@ -201,13 +214,26 @@
     }
   }
 
+  function applyCardToEditor(c) {
+    occasionEl.value = c.occasion || 'greeting';
+    if (themeEl) themeEl.value = c.theme || 'auto';
+    recipientEl.value = c.recipient || '';
+    senderEl.value = c.sender || '';
+    messageEl.value = c.message || '';
+    giftCodeEl.value = c.gift_code || '';
+    expiresAtEl.value = c.expires_at || '';
+    giftCoverEl.classList.remove('revealed');
+    renderTemplates();
+    renderPreview();
+  }
+
   function renderFilteredCards() {
     recentListEl.textContent = '';
 
     if (!currentUser) {
       const info = document.createElement('li');
       info.className = 'recent-meta';
-      info.textContent = 'Logge dich oben ein, um deine eigenen Karten zu sehen, zu filtern und zu löschen.';
+      info.textContent = 'Logge dich oben ein, um deine eigenen Karten zu sehen, zu bearbeiten und zu löschen.';
       recentListEl.appendChild(info);
       return;
     }
@@ -262,6 +288,34 @@
       const actions = document.createElement('div');
       actions.className = 'recent-actions';
 
+      const editBtn = document.createElement('button');
+      editBtn.type = 'button';
+      editBtn.className = 'btn-secondary';
+      editBtn.textContent = 'Bearbeiten';
+      editBtn.addEventListener('click', async () => {
+        try {
+          const res = await fetch(`api.php?id=${encodeURIComponent(item.id)}`);
+          const data = await res.json();
+          if (!res.ok || !data.card) {
+            setStatus(data.error || 'Karte konnte nicht zum Bearbeiten geladen werden.', true);
+            return;
+          }
+
+          applyCardToEditor(data.card);
+          setEditingCard(data.card.id);
+
+          const url = new URL(window.location.href);
+          url.searchParams.set('id', data.card.id);
+          window.history.replaceState({}, '', url.toString());
+          shareUrlEl.value = url.toString();
+          shareBox.classList.add('visible');
+          setStatus(`Bearbeite Karte ${data.card.id}.`);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        } catch {
+          setStatus('Netzwerkfehler beim Laden der Karte.', true);
+        }
+      });
+
       const openBtn = document.createElement('button');
       openBtn.type = 'button';
       openBtn.className = 'btn-secondary';
@@ -287,6 +341,10 @@
             return;
           }
 
+          if (editingCardId === item.id) {
+            setEditingCard(null);
+          }
+
           const currentUrl = new URL(window.location.href);
           if (currentUrl.searchParams.get('id') === item.id) {
             currentUrl.searchParams.delete('id');
@@ -301,6 +359,7 @@
         }
       });
 
+      actions.appendChild(editBtn);
       actions.appendChild(openBtn);
       actions.appendChild(delBtn);
 
@@ -360,7 +419,8 @@
 
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    setStatus('Speichere Karte in der Datenbank...');
+    const isUpdate = Boolean(editingCardId);
+    setStatus(isUpdate ? 'Speichere Änderungen in der Datenbank...' : 'Speichere Karte in der Datenbank...');
 
     const payload = {
       occasion: occasionEl.value,
@@ -373,8 +433,12 @@
     };
 
     try {
-      const res = await fetch('api.php', {
-        method: 'POST',
+      const endpoint = isUpdate
+        ? `api.php?id=${encodeURIComponent(editingCardId)}`
+        : 'api.php';
+
+      const res = await fetch(endpoint, {
+        method: isUpdate ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
@@ -386,13 +450,19 @@
       }
 
       const card = data.card;
+      setEditingCard(card.id);
+
       const url = new URL(window.location.href);
       url.searchParams.set('id', card.id);
       window.history.replaceState({}, '', url.toString());
 
       shareUrlEl.value = url.toString();
       shareBox.classList.add('visible');
-      setStatus(`Karte in Datenbank gespeichert (ID: ${card.id}).`);
+      setStatus(
+        isUpdate
+          ? `Karte ${card.id} in Datenbank aktualisiert.`
+          : `Karte in Datenbank gespeichert (ID: ${card.id}).`
+      );
       await loadMyCards();
     } catch {
       setStatus('Netzwerkfehler beim Verbinden mit api.php.', true);
@@ -402,6 +472,7 @@
   newCardBtn.addEventListener('click', () => {
     form.reset();
     if (themeEl) themeEl.value = 'auto';
+    setEditingCard(null);
     giftCoverEl.classList.remove('revealed');
     shareBox.classList.remove('visible');
     shareUrlEl.value = '';
@@ -481,13 +552,10 @@
 
   if (window.INITIAL_CARD && typeof window.INITIAL_CARD === 'object') {
     const c = window.INITIAL_CARD;
-    occasionEl.value = c.occasion || 'greeting';
-    if (themeEl) themeEl.value = c.theme || 'auto';
-    recipientEl.value = c.recipient || '';
-    senderEl.value = c.sender || '';
-    messageEl.value = c.message || '';
-    giftCodeEl.value = c.gift_code || '';
-    expiresAtEl.value = c.expires_at || '';
+    applyCardToEditor(c);
+    if (currentUser && Number(c.user_id) === Number(currentUser.id)) {
+      setEditingCard(c.id);
+    }
 
     const url = new URL(window.location.href);
     url.searchParams.set('id', c.id);
@@ -496,6 +564,7 @@
     setStatus(`Gespeicherte Karte aus Datenbank geladen (ID: ${c.id}).`);
   }
 
+  syncSubmitButtonLabel();
   renderAuthUi();
   renderTemplates();
   renderPreview();

@@ -14,25 +14,7 @@ final class CardStore
      */
     public function create(array $input, int $userId): array
     {
-        $allowedOccasions = ['greeting', 'christmas', 'birthday', 'gift'];
-        $occasion = is_string($input['occasion'] ?? null) && in_array($input['occasion'], $allowedOccasions, true)
-            ? $input['occasion']
-            : 'greeting';
-
-        $allowedThemes = ['auto', 'greeting', 'christmas', 'birthday', 'gift', 'ocean', 'sunset', 'forest', 'berry'];
-        $theme = is_string($input['theme'] ?? null) && in_array($input['theme'], $allowedThemes, true)
-            ? $input['theme']
-            : 'auto';
-
-        $recipient = $this->cleanText($input['recipient'] ?? '', 80);
-        $sender    = $this->cleanText($input['sender'] ?? '', 80);
-        $message   = $this->cleanText($input['message'] ?? '', 600);
-        $giftCode  = $this->cleanText($input['gift_code'] ?? '', 40);
-        $expiresAt = $this->cleanDate($input['expires_at'] ?? null);
-
-        if ($recipient === '' || $message === '') {
-            throw new \InvalidArgumentException('Empfänger und Nachricht dürfen nicht leer sein.');
-        }
+        $normalized = $this->normalizeCardInput($input);
 
         $id = bin2hex(random_bytes(5));
         $createdAt = (new \DateTimeImmutable())->format('Y-m-d H:i:s');
@@ -45,28 +27,72 @@ final class CardStore
         $stmt->execute([
             ':id'         => $id,
             ':user_id'    => $userId,
-            ':occasion'   => $occasion,
-            ':theme'      => $theme,
-            ':recipient'  => $recipient,
-            ':sender'     => $sender,
-            ':message'    => $message,
-            ':gift_code'  => $giftCode,
-            ':expires_at' => $expiresAt,
+            ':occasion'   => $normalized['occasion'],
+            ':theme'      => $normalized['theme'],
+            ':recipient'  => $normalized['recipient'],
+            ':sender'     => $normalized['sender'],
+            ':message'    => $normalized['message'],
+            ':gift_code'  => $normalized['gift_code'],
+            ':expires_at' => $normalized['expires_at'],
             ':created_at' => $createdAt,
         ]);
 
         return [
             'id'         => $id,
             'user_id'    => $userId,
-            'occasion'   => $occasion,
-            'theme'      => $theme,
-            'recipient'  => $recipient,
-            'sender'     => $sender,
-            'message'    => $message,
-            'gift_code'  => $giftCode,
-            'expires_at' => $expiresAt,
+            'occasion'   => $normalized['occasion'],
+            'theme'      => $normalized['theme'],
+            'recipient'  => $normalized['recipient'],
+            'sender'     => $normalized['sender'],
+            'message'    => $normalized['message'],
+            'gift_code'  => $normalized['gift_code'],
+            'expires_at' => $normalized['expires_at'],
             'created_at' => $createdAt,
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @return array<string, mixed>|null
+     */
+    public function updateForUser(string $id, array $input, int $userId): ?array
+    {
+        if (!preg_match('/^[a-f0-9]{10}$/', $id)) {
+            return null;
+        }
+
+        $existing = $this->find($id);
+        if ($existing === null || (int) $existing['user_id'] !== $userId) {
+            return null;
+        }
+
+        $normalized = $this->normalizeCardInput($input);
+
+        $stmt = $this->pdo->prepare(
+            'UPDATE cards
+             SET occasion = :occasion,
+                 theme = :theme,
+                 recipient = :recipient,
+                 sender = :sender,
+                 message = :message,
+                 gift_code = :gift_code,
+                 expires_at = :expires_at
+             WHERE id = :id AND user_id = :user_id'
+        );
+
+        $stmt->execute([
+            ':occasion'   => $normalized['occasion'],
+            ':theme'      => $normalized['theme'],
+            ':recipient'  => $normalized['recipient'],
+            ':sender'     => $normalized['sender'],
+            ':message'    => $normalized['message'],
+            ':gift_code'  => $normalized['gift_code'],
+            ':expires_at' => $normalized['expires_at'],
+            ':id'         => $id,
+            ':user_id'    => $userId,
+        ]);
+
+        return $this->find($id);
     }
 
     /**
@@ -123,6 +149,43 @@ final class CardStore
         ]);
 
         return $stmt->rowCount() > 0;
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     * @return array{occasion: string, theme: string, recipient: string, sender: string, message: string, gift_code: string, expires_at: ?string}
+     */
+    private function normalizeCardInput(array $input): array
+    {
+        $allowedOccasions = ['greeting', 'christmas', 'birthday', 'gift'];
+        $occasion = is_string($input['occasion'] ?? null) && in_array($input['occasion'], $allowedOccasions, true)
+            ? $input['occasion']
+            : 'greeting';
+
+        $allowedThemes = ['auto', 'greeting', 'christmas', 'birthday', 'gift', 'ocean', 'sunset', 'forest', 'berry'];
+        $theme = is_string($input['theme'] ?? null) && in_array($input['theme'], $allowedThemes, true)
+            ? $input['theme']
+            : 'auto';
+
+        $recipient = $this->cleanText($input['recipient'] ?? '', 80);
+        $sender    = $this->cleanText($input['sender'] ?? '', 80);
+        $message   = $this->cleanText($input['message'] ?? '', 600);
+        $giftCode  = $this->cleanText($input['gift_code'] ?? '', 40);
+        $expiresAt = $this->cleanDate($input['expires_at'] ?? null);
+
+        if ($recipient === '' || $message === '') {
+            throw new \InvalidArgumentException('Empfänger und Nachricht dürfen nicht leer sein.');
+        }
+
+        return [
+            'occasion'   => $occasion,
+            'theme'      => $theme,
+            'recipient'  => $recipient,
+            'sender'     => $sender,
+            'message'    => $message,
+            'gift_code'  => $giftCode,
+            'expires_at' => $expiresAt,
+        ];
     }
 
     private function cleanText(mixed $value, int $maxLength): string
