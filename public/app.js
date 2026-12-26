@@ -1,0 +1,330 @@
+(() => {
+  const form = document.getElementById('card-form');
+  const occasionEl = document.getElementById('occasion');
+  const recipientEl = document.getElementById('recipient');
+  const senderEl = document.getElementById('sender');
+  const messageEl = document.getElementById('message');
+  const giftCodeEl = document.getElementById('gift_code');
+  const themeEl = document.getElementById('theme');
+  const expiresAtEl = document.getElementById('expires_at');
+  const newCardBtn = document.getElementById('new-card-btn');
+  const printBtn = document.getElementById('print-btn');
+  const copyBtn = document.getElementById('copy-btn');
+
+  const statusEl = document.getElementById('status');
+  const shareBox = document.getElementById('share-box');
+  const shareUrlEl = document.getElementById('share-url');
+  const recentListEl = document.getElementById('recent-list');
+
+  const stageEl = document.getElementById('stage');
+  const badgeEl = document.getElementById('badge');
+  const previewRecipientEl = document.getElementById('preview-recipient');
+  const previewMessageEl = document.getElementById('preview-message');
+  const previewSenderEl = document.getElementById('preview-sender');
+  const giftWrapEl = document.getElementById('gift-wrap');
+  const previewGiftEl = document.getElementById('preview-gift');
+  const giftCoverEl = document.getElementById('gift-cover');
+  const expiryNoteEl = document.getElementById('expiry-note');
+
+  const labels = {
+    greeting: 'Grußkarte',
+    christmas: 'Weihnachtskarte',
+    birthday: 'Geburtstagskarte',
+    gift: 'Geschenk- / Gutscheinkarte',
+  };
+
+  function setStatus(text, isError = false) {
+    statusEl.textContent = text;
+    statusEl.classList.toggle('error', isError);
+  }
+
+  function getTodayIso() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  function renderPreview() {
+    const occasion = occasionEl.value in labels ? occasionEl.value : 'greeting';
+    const recipient = recipientEl.value.trim() || 'Für dich';
+    const sender = senderEl.value.trim() || 'Absender';
+    const message = messageEl.value.trim() || 'Deine persönliche Nachricht erscheint hier live.';
+    const giftCode = giftCodeEl.value.trim();
+    const expiresAt = expiresAtEl.value.trim();
+    const chosenTheme = themeEl && themeEl.value !== 'auto' ? themeEl.value : occasion;
+
+    stageEl.dataset.occasion = occasion;
+    stageEl.dataset.theme = chosenTheme;
+    badgeEl.textContent = labels[occasion];
+    previewRecipientEl.textContent = recipient;
+    previewMessageEl.textContent = message;
+    previewSenderEl.textContent = `Von ${sender}`;
+
+    if (giftCode) {
+      giftWrapEl.hidden = false;
+      previewGiftEl.textContent = giftCode;
+    } else {
+      giftWrapEl.hidden = true;
+      previewGiftEl.textContent = '';
+    }
+
+    if (expiresAt) {
+      const isExpired = expiresAt < getTodayIso();
+      expiryNoteEl.hidden = false;
+      expiryNoteEl.classList.toggle('expired', isExpired);
+      expiryNoteEl.textContent = isExpired
+        ? `Abgelaufen am ${expiresAt}`
+        : `Gültig bis ${expiresAt}`;
+    } else {
+      expiryNoteEl.hidden = true;
+      expiryNoteEl.classList.remove('expired');
+      expiryNoteEl.textContent = '';
+    }
+  }
+
+  async function loadRecentCards() {
+    try {
+      const res = await fetch('api.php?recent=1');
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data.cards)) {
+        return;
+      }
+
+      recentListEl.textContent = '';
+      if (data.cards.length === 0) {
+        const empty = document.createElement('li');
+        empty.className = 'recent-meta';
+        empty.textContent = 'Noch keine Karten gespeichert.';
+        recentListEl.appendChild(empty);
+        return;
+      }
+
+      for (const item of data.cards) {
+        const li = document.createElement('li');
+        li.className = 'recent-item';
+
+        const info = document.createElement('div');
+        const title = document.createElement('div');
+        title.className = 'recent-title';
+        const occLabel = labels[item.occasion] || labels.greeting;
+        title.textContent = `${occLabel} für ${item.recipient || 'Unbekannt'}`;
+
+        const meta = document.createElement('div');
+        meta.className = 'recent-meta';
+        const parts = [`ID: ${item.id}`];
+        if (item.sender) parts.push(`Von: ${item.sender}`);
+        if (item.expires_at) parts.push(`Bis: ${item.expires_at}`);
+        meta.textContent = parts.join(' • ');
+
+        info.appendChild(title);
+        info.appendChild(meta);
+
+        const actions = document.createElement('div');
+        actions.className = 'recent-actions';
+
+        const openBtn = document.createElement('button');
+        openBtn.type = 'button';
+        openBtn.className = 'btn-secondary';
+        openBtn.textContent = 'Öffnen';
+        openBtn.addEventListener('click', () => {
+          const nextUrl = new URL(window.location.href);
+          nextUrl.searchParams.set('id', item.id);
+          window.location.href = nextUrl.toString();
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn-danger';
+        delBtn.textContent = 'Löschen';
+        delBtn.addEventListener('click', async () => {
+          try {
+            const delRes = await fetch(`api.php?id=${encodeURIComponent(item.id)}`, {
+              method: 'DELETE',
+            });
+            const delData = await delRes.json();
+            if (!delRes.ok || !delData.deleted) {
+              setStatus(delData.error || 'Löschen fehlgeschlagen.', true);
+              return;
+            }
+
+            const currentUrl = new URL(window.location.href);
+            if (currentUrl.searchParams.get('id') === item.id) {
+              currentUrl.searchParams.delete('id');
+              window.history.replaceState({}, '', currentUrl.toString());
+              shareBox.classList.remove('visible');
+            }
+
+            setStatus(`Karte ${item.id} gelöscht.`);
+            await loadRecentCards();
+          } catch {
+            setStatus('Netzwerkfehler beim Löschen.', true);
+          }
+        });
+
+        actions.appendChild(openBtn);
+        actions.appendChild(delBtn);
+
+        li.appendChild(info);
+        li.appendChild(actions);
+        recentListEl.appendChild(li);
+      }
+    } catch {
+      // Ignorieren, falls beim initialen Laden kurz ein Netzwerkfehler auftritt
+    }
+  }
+
+  giftCoverEl.addEventListener('click', () => {
+    giftCoverEl.classList.add('revealed');
+  });
+
+  [occasionEl, recipientEl, senderEl, messageEl, giftCodeEl, themeEl, expiresAtEl].forEach((el) => {
+    if (!el) return;
+    el.addEventListener('input', () => {
+      if (el === giftCodeEl) {
+        giftCoverEl.classList.remove('revealed');
+      }
+      renderPreview();
+    });
+    el.addEventListener('change', renderPreview);
+  });
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    setStatus('Speichere Karte auf dem Server...');
+
+    const payload = {
+      occasion: occasionEl.value,
+      recipient: recipientEl.value.trim(),
+      sender: senderEl.value.trim(),
+      message: messageEl.value.trim(),
+      gift_code: giftCodeEl.value.trim(),
+      expires_at: expiresAtEl.value.trim() || null,
+    };
+
+    try {
+      const res = await fetch('api.php', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        setStatus(data.error || 'Speichern fehlgeschlagen.', true);
+        return;
+      }
+
+      const card = data.card;
+      const url = new URL(window.location.href);
+      url.searchParams.set('id', card.id);
+      window.history.replaceState({}, '', url.toString());
+
+      shareUrlEl.value = url.toString();
+      shareBox.classList.add('visible');
+      setStatus(`Karte gespeichert (ID: ${card.id}).`);
+      await loadRecentCards();
+    } catch {
+      setStatus('Netzwerkfehler beim Verbinden mit api.php.', true);
+    }
+  });
+
+  newCardBtn.addEventListener('click', () => {
+    form.reset();
+    if (themeEl) themeEl.value = 'auto';
+    giftCoverEl.classList.remove('revealed');
+    shareBox.classList.remove('visible');
+    shareUrlEl.value = '';
+    setStatus('');
+
+    const url = new URL(window.location.href);
+    url.searchParams.delete('id');
+    window.history.replaceState({}, '', url.toString());
+    renderPreview();
+  });
+
+  printBtn.addEventListener('click', () => {
+    window.print();
+  });
+
+  copyBtn.addEventListener('click', async () => {
+    if (!shareUrlEl.value) return;
+    try {
+      await navigator.clipboard.writeText(shareUrlEl.value);
+      setStatus('Link in die Zwischenablage kopiert.');
+    } catch {
+      shareUrlEl.select();
+      document.execCommand('copy');
+      setStatus('Link markiert – bitte mit Strg+C kopieren.');
+    }
+  });
+
+  const canvas = document.getElementById('particles');
+  const ctx = canvas.getContext('2d');
+  const dots = Array.from({ length: 28 }, (_, i) => ({
+    x: (i * 37) % 100,
+    y: (i * 53) % 100,
+    r: 1.5 + (i % 3),
+    speed: 0.12 + (i % 4) * 0.05,
+    drift: ((i % 5) - 2) * 0.04,
+  }));
+
+  function resizeCanvas() {
+    const rect = stageEl.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+    canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  function tick() {
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+
+    const isChristmas = stageEl.dataset.occasion === 'christmas';
+    ctx.fillStyle = isChristmas ? 'rgba(255, 255, 255, 0.75)' : 'rgba(255, 240, 175, 0.45)';
+
+    for (const d of dots) {
+      d.y += d.speed;
+      d.x += d.drift;
+      if (d.y > 105) {
+        d.y = -5;
+        d.x = (d.x + 31) % 100;
+      }
+      if (d.x > 102) d.x = -2;
+      if (d.x < -2) d.x = 102;
+
+      ctx.beginPath();
+      ctx.arc((d.x / 100) * w, (d.y / 100) * h, d.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    requestAnimationFrame(tick);
+  }
+
+  requestAnimationFrame(tick);
+
+  if (window.INITIAL_CARD && typeof window.INITIAL_CARD === 'object') {
+    const c = window.INITIAL_CARD;
+    occasionEl.value = c.occasion || 'greeting';
+    recipientEl.value = c.recipient || '';
+    senderEl.value = c.sender || '';
+    messageEl.value = c.message || '';
+    giftCodeEl.value = c.gift_code || '';
+    expiresAtEl.value = c.expires_at || '';
+
+    const url = new URL(window.location.href);
+    url.searchParams.set('id', c.id);
+    shareUrlEl.value = url.toString();
+    shareBox.classList.add('visible');
+    setStatus(`Gespeicherte Karte geladen (ID: ${c.id}).`);
+  }
+
+  renderPreview();
+  loadRecentCards();
+})();
