@@ -43,6 +43,7 @@
   let currentUser = window.INITIAL_USER && typeof window.INITIAL_USER === 'object' ? window.INITIAL_USER : null;
   let allUserCards = [];
   let editingCardId = null;
+  let currentCardRedeemed = false;
 
   const labels = {
     greeting: 'Grußkarte',
@@ -141,10 +142,12 @@
     } finally {
       currentUser = null;
       allUserCards = [];
+      currentCardRedeemed = false;
       setEditingCard(null);
       renderAuthUi();
       setAuthStatus('Du wurdest ausgeloggt.');
       renderFilteredCards();
+      renderPreview();
     }
   });
 
@@ -194,19 +197,30 @@
 
     if (giftCode) {
       giftWrapEl.hidden = false;
-      previewGiftEl.textContent = giftCode;
+      previewGiftEl.textContent = currentCardRedeemed
+        ? `${giftCode} (Eingelöst)`
+        : giftCode;
     } else {
       giftWrapEl.hidden = true;
       previewGiftEl.textContent = '';
     }
 
+    const notes = [];
+    let isExpired = false;
+
     if (expiresAt) {
-      const isExpired = expiresAt < getTodayIso();
+      isExpired = expiresAt < getTodayIso();
+      notes.push(isExpired ? `Abgelaufen am ${expiresAt}` : `Gültig bis ${expiresAt}`);
+    }
+
+    if (giftCode && currentCardRedeemed) {
+      notes.push('Gutschein bereits eingelöst');
+    }
+
+    if (notes.length > 0) {
       expiryNoteEl.hidden = false;
       expiryNoteEl.classList.toggle('expired', isExpired);
-      expiryNoteEl.textContent = isExpired
-        ? `Abgelaufen am ${expiresAt}`
-        : `Gültig bis ${expiresAt}`;
+      expiryNoteEl.textContent = notes.join(' • ');
     } else {
       expiryNoteEl.hidden = true;
       expiryNoteEl.classList.remove('expired');
@@ -222,6 +236,7 @@
     messageEl.value = c.message || '';
     giftCodeEl.value = c.gift_code || '';
     expiresAtEl.value = c.expires_at || '';
+    currentCardRedeemed = Number(c.redeemed || 0) === 1;
     giftCoverEl.classList.remove('revealed');
     renderTemplates();
     renderPreview();
@@ -248,7 +263,7 @@
       if (!query) {
         return true;
       }
-      const haystack = [item.id, item.recipient, item.sender, item.occasion]
+      const haystack = [item.id, item.recipient, item.sender, item.occasion, item.gift_code]
         .filter(Boolean)
         .join(' ')
         .toLowerCase();
@@ -266,6 +281,7 @@
     }
 
     for (const item of filtered) {
+      const isRedeemed = Number(item.redeemed || 0) === 1;
       const li = document.createElement('li');
       li.className = 'recent-item';
 
@@ -280,6 +296,7 @@
       const parts = [`ID: ${item.id}`];
       if (item.sender) parts.push(`Von: ${item.sender}`);
       if (item.expires_at) parts.push(`Bis: ${item.expires_at}`);
+      if (item.gift_code) parts.push(isRedeemed ? 'Eingelöst' : 'Offen');
       meta.textContent = parts.join(' • ');
 
       info.appendChild(title);
@@ -287,6 +304,41 @@
 
       const actions = document.createElement('div');
       actions.className = 'recent-actions';
+
+      if (item.gift_code) {
+        const redeemBtn = document.createElement('button');
+        redeemBtn.type = 'button';
+        redeemBtn.className = 'btn-secondary';
+        redeemBtn.textContent = isRedeemed ? 'Offen setzen' : 'Einlösen';
+        redeemBtn.addEventListener('click', async () => {
+          try {
+            const res = await fetch(
+              `api.php?id=${encodeURIComponent(item.id)}&toggle_redeemed=1`,
+              { method: 'PUT' }
+            );
+            const data = await res.json();
+            if (!res.ok || !data.card) {
+              setStatus(data.error || 'Status konnte nicht geändert werden.', true);
+              return;
+            }
+
+            if (editingCardId === item.id || new URL(window.location.href).searchParams.get('id') === item.id) {
+              currentCardRedeemed = Number(data.card.redeemed || 0) === 1;
+              renderPreview();
+            }
+
+            setStatus(
+              Number(data.card.redeemed || 0) === 1
+                ? `Gutschein von Karte ${item.id} als eingelöst markiert.`
+                : `Gutschein von Karte ${item.id} wieder als offen markiert.`
+            );
+            await loadMyCards();
+          } catch {
+            setStatus('Netzwerkfehler beim Ändern des Einlöse-Status.', true);
+          }
+        });
+        actions.appendChild(redeemBtn);
+      }
 
       const editBtn = document.createElement('button');
       editBtn.type = 'button';
@@ -343,6 +395,7 @@
 
           if (editingCardId === item.id) {
             setEditingCard(null);
+            currentCardRedeemed = false;
           }
 
           const currentUrl = new URL(window.location.href);
@@ -406,6 +459,9 @@
     el.addEventListener('input', () => {
       if (el === giftCodeEl) {
         giftCoverEl.classList.remove('revealed');
+        if (!giftCodeEl.value.trim()) {
+          currentCardRedeemed = false;
+        }
       }
       renderPreview();
     });
@@ -451,6 +507,7 @@
 
       const card = data.card;
       setEditingCard(card.id);
+      currentCardRedeemed = Number(card.redeemed || 0) === 1;
 
       const url = new URL(window.location.href);
       url.searchParams.set('id', card.id);
@@ -473,6 +530,7 @@
     form.reset();
     if (themeEl) themeEl.value = 'auto';
     setEditingCard(null);
+    currentCardRedeemed = false;
     giftCoverEl.classList.remove('revealed');
     shareBox.classList.remove('visible');
     shareUrlEl.value = '';

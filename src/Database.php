@@ -72,10 +72,36 @@ final class Database
                 sender VARCHAR(80) NOT NULL,
                 message VARCHAR(600) NOT NULL,
                 gift_code VARCHAR(40) NOT NULL DEFAULT \'\',
+                redeemed TINYINT(1) NOT NULL DEFAULT 0,
+                redeemed_at DATETIME NULL,
                 expires_at DATE NULL,
                 created_at DATETIME NOT NULL,
                 CONSTRAINT fk_cards_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
         );
+
+        self::ensureColumn($pdo, 'cards', 'redeemed', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER gift_code');
+        self::ensureColumn($pdo, 'cards', 'redeemed_at', 'DATETIME NULL AFTER redeemed');
+    }
+
+    private static function ensureColumn(\PDO $pdo, string $table, string $column, string $definition): void
+    {
+        $stmt = $pdo->prepare(
+            'SELECT COUNT(*) AS cnt
+             FROM INFORMATION_SCHEMA.COLUMNS
+             WHERE TABLE_SCHEMA = DATABASE()
+               AND TABLE_NAME = :table
+               AND COLUMN_NAME = :column'
+        );
+        $stmt->execute([
+            ':table'  => $table,
+            ':column' => $column,
+        ]);
+        $row = $stmt->fetch();
+        $exists = $row !== false && (int) ($row['cnt'] ?? 0) > 0;
+
+        if (!$exists) {
+            $pdo->exec(sprintf('ALTER TABLE `%s` ADD COLUMN `%s` %s', $table, $column, $definition));
+        }
     }
 }

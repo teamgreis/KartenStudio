@@ -83,6 +83,18 @@ try {
             exit;
         }
 
+        if (isset($_GET['toggle_redeemed'])) {
+            $toggled = $store->toggleRedeemedForUser($id, (int) $currentUser['id']);
+            if ($toggled === null) {
+                http_response_code(404);
+                echo json_encode(['error' => 'Karte nicht gefunden oder gehört nicht deinem Konto.']);
+                exit;
+            }
+
+            echo json_encode(['card' => $toggled], JSON_THROW_ON_ERROR);
+            exit;
+        }
+
         $raw = file_get_contents('php://input');
         $data = json_decode($raw ?: '', true, 16, JSON_THROW_ON_ERROR);
 
