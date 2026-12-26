@@ -8,7 +8,9 @@ require_once __DIR__ . '/CardStore.php';
 require_once __DIR__ . '/Csrf.php';
 
 session_start();
+
 header('Content-Type: application/json; charset=utf-8');
+header('X-Content-Type-Options: nosniff');
 
 try {
     $pdo = Database::connect();
@@ -16,38 +18,33 @@ try {
     $store = new CardStore($pdo);
     $currentUser = $auth->currentUser();
     $isAdmin = $auth->isAdmin($currentUser);
-    $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
-    if (in_array($method, ['POST', 'PUT', 'DELETE'], true) && !Csrf::verifyRequest()) {
-        http_response_code(403);
-        echo json_encode(['error' => 'Ungültiges oder fehlendes CSRF-Token. Bitte Seite neu laden.']);
-        exit;
-    }
+    $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 
     if ($method === 'GET') {
-        if (isset($_GET['mine'])) {
+        if (isset($_GET['mine']) && (string) $_GET['mine'] === '1') {
             if ($currentUser === null) {
                 http_response_code(401);
-                echo json_encode(['error' => 'Bitte zuerst einloggen.']);
+                echo json_encode(['error' => 'Bitte zuerst einloggen.'], JSON_THROW_ON_ERROR);
                 exit;
             }
-
-            $cards = $store->listByUser((int) $currentUser['id'], 20);
+            $allForAdmin = $isAdmin && isset($_GET['all']) && (string) $_GET['all'] === '1';
+            $cards = $store->listForUser((int) $currentUser['id'], $allForAdmin, 250);
             echo json_encode(['cards' => $cards], JSON_THROW_ON_ERROR);
             exit;
         }
 
-        $id = $_GET['id'] ?? '';
-        if (!is_string($id) || $id === '') {
+        $id = isset($_GET['id']) ? (string) $_GET['id'] : '';
+        if ($id === '') {
             http_response_code(400);
-            echo json_encode(['error' => 'Fehlende Karten-ID.']);
+            echo json_encode(['error' => 'Karten-ID fehlt.'], JSON_THROW_ON_ERROR);
             exit;
         }
 
         $card = $store->find($id);
         if ($card === null) {
             http_response_code(404);
-            echo json_encode(['error' => 'Karte nicht gefunden.']);
+            echo json_encode(['error' => 'Karte nicht gefunden.'], JSON_THROW_ON_ERROR);
             exit;
         }
 
@@ -55,67 +52,53 @@ try {
         exit;
     }
 
+    if (!Csrf::verifyRequest()) {
+        http_response_code(403);
+        echo json_encode(['error' => 'Ungültiges oder fehlendes CSRF-Token.'], JSON_THROW_ON_ERROR);
+        exit;
+    }
+
+    if ($currentUser === null) {
+        http_response_code(401);
+        echo json_encode(['error' => 'Bitte zuerst einloggen, um Karten zu speichern oder zu ändern.'], JSON_THROW_ON_ERROR);
+        exit;
+    }
+
     if ($method === 'POST') {
-        if ($currentUser === null) {
-            http_response_code(401);
-            echo json_encode(['error' => 'Bitte zuerst einloggen, um Karten zu speichern.']);
-            exit;
-        }
-
         $raw = file_get_contents('php://input');
-        $data = json_decode($raw ?: '', true, 16, JSON_THROW_ON_ERROR);
-
-        if (!is_array($data)) {
+        $input = is_string($raw) && trim($raw) !== '' ? json_decode($raw, true) : $_POST;
+        if (!is_array($input)) {
             http_response_code(400);
-            echo json_encode(['error' => 'Ungültige JSON-Daten.']);
+            echo json_encode(['error' => 'Ungültiges JSON-Format.'], JSON_THROW_ON_ERROR);
             exit;
         }
 
-        $card = $store->create($data, (int) $currentUser['id']);
+        $card = $store->create($input, (int) $currentUser['id']);
         http_response_code(201);
         echo json_encode(['card' => $card], JSON_THROW_ON_ERROR);
         exit;
     }
 
-    if ($method === 'PUT') {
-        if ($currentUser === null) {
-            http_response_code(401);
-            echo json_encode(['error' => 'Bitte zuerst einloggen, um eigene Karten zu bearbeiten.']);
-            exit;
-        }
-
-        $id = $_GET['id'] ?? '';
-        if (!is_string($id) || $id === '') {
+    if ($method === 'PUT' || $method === 'PATCH') {
+        $id = isset($_GET['id']) ? (string) $_GET['id'] : '';
+        if ($id === '') {
             http_response_code(400);
-            echo json_encode(['error' => 'Fehlende Karten-ID.']);
-            exit;
-        }
-
-        if (isset($_GET['toggle_redeemed'])) {
-            $toggled = $store->toggleRedeemedForUser($id, (int) $currentUser['id']);
-            if ($toggled === null) {
-                http_response_code(404);
-                echo json_encode(['error' => 'Karte nicht gefunden oder gehört nicht deinem Konto.']);
-                exit;
-            }
-
-            echo json_encode(['card' => $toggled], JSON_THROW_ON_ERROR);
+            echo json_encode(['error' => 'Karten-ID für Update fehlt.'], JSON_THROW_ON_ERROR);
             exit;
         }
 
         $raw = file_get_contents('php://input');
-        $data = json_decode($raw ?: '', true, 16, JSON_THROW_ON_ERROR);
-
-        if (!is_array($data)) {
+        $input = is_string($raw) && trim($raw) !== '' ? json_decode($raw, true) : [];
+        if (!is_array($input)) {
             http_response_code(400);
-            echo json_encode(['error' => 'Ungültige JSON-Daten.']);
+            echo json_encode(['error' => 'Ungültiges JSON-Format.'], JSON_THROW_ON_ERROR);
             exit;
         }
 
-        $updated = $store->updateForUser($id, $data, (int) $currentUser['id'], $isAdmin);
+        $updated = $store->update($id, $input, (int) $currentUser['id'], $isAdmin);
         if ($updated === null) {
             http_response_code(404);
-            echo json_encode(['error' => 'Karte nicht gefunden oder gehört nicht deinem Konto.']);
+            echo json_encode(['error' => 'Karte nicht gefunden.'], JSON_THROW_ON_ERROR);
             exit;
         }
 
@@ -124,16 +107,17 @@ try {
     }
 
     if ($method === 'DELETE') {
-        if ($currentUser === null) {
-            http_response_code(401);
-            echo json_encode(['error' => 'Bitte zuerst einloggen, um eigene Karten zu löschen.']);
+        $id = isset($_GET['id']) ? (string) $_GET['id'] : '';
+        if ($id === '') {
+            http_response_code(400);
+            echo json_encode(['error' => 'Karten-ID zum Löschen fehlt.'], JSON_THROW_ON_ERROR);
             exit;
         }
 
-        $id = $_GET['id'] ?? '';
-        if (!is_string($id) || !$store->deleteForUser($id, (int) $currentUser['id'])) {
+        $deleted = $store->delete($id, (int) $currentUser['id'], $isAdmin);
+        if (!$deleted) {
             http_response_code(404);
-            echo json_encode(['error' => 'Karte nicht gefunden oder gehört nicht deinem Konto.']);
+            echo json_encode(['error' => 'Karte nicht gefunden.'], JSON_THROW_ON_ERROR);
             exit;
         }
 
@@ -142,14 +126,21 @@ try {
     }
 
     http_response_code(405);
-    echo json_encode(['error' => 'Methode nicht erlaubt.']);
+    echo json_encode(['error' => 'HTTP-Methode nicht unterstützt.'], JSON_THROW_ON_ERROR);
+} catch (\RuntimeException $e) {
+    if ($e->getMessage() === 'FORBIDDEN') {
+        http_response_code(403);
+        echo json_encode(['error' => 'Keine Berechtigung für diese Karte.'], JSON_THROW_ON_ERROR);
+        exit;
+    }
+    error_log('api.php runtime error: ' . $e->getMessage());
+    http_response_code(500);
+    echo json_encode(['error' => 'Serverfehler beim Verarbeiten der Karte.'], JSON_THROW_ON_ERROR);
 } catch (\InvalidArgumentException $e) {
     http_response_code(422);
-    echo json_encode(['error' => $e->getMessage()]);
-} catch (\JsonException) {
-    http_response_code(400);
-    echo json_encode(['error' => 'JSON konnte nicht gelesen werden.']);
-} catch (\Throwable) {
+    echo json_encode(['error' => $e->getMessage()], JSON_THROW_ON_ERROR);
+} catch (\Throwable $e) {
+    error_log('api.php error: ' . $e->getMessage());
     http_response_code(500);
-    echo json_encode(['error' => 'Serverfehler bei der Anfrage.']);
+    echo json_encode(['error' => 'Unerwarteter Fehler in der API.'], JSON_THROW_ON_ERROR);
 }
